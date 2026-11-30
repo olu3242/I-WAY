@@ -1,9 +1,12 @@
 {
-  "sourceSha": "d144a96de5f82f70b51f10f8df17d643cbfdaf99",
-  "bundleSha256": "8f0bea2dc87a41ccd514359548678fb97c3bf62d71b586b3737c688f0ae281c6",
-  "encryptedSha256": "2b8e75e5c99f2e78604d0c17d8c3f076a605580321c19277414945e965fc8740",
-  "bytes": 5821635,
+  "sourceSha": "4b7f31b976dbe644c82702af082eaa314f89ec6c",
+  "bundleSha256": "72d823e5e4fd91c40554fb346d45ab20af68fe1569276d07cbb4dae284a2b100",
+  "encryptedSha256": "c878e82a4e324d8cd5a3d0af5ab2346df6ddd3b8a2cad11d7fe61b44e59cdf2d",
+  "bytes": 5827662,
   "encryption": "AES-256-GCM; 12-byte IV, 16-byte tag, ciphertext",
   "publication": "Encrypted approved candidate and history; no plaintext internal documents, account evidence or credentials in this CI branch",
-  "tests": "Repository/Edge, 20 real PostgreSQL checks, 70 Chromium/WebKit browser cases; hosted acceptance not implied"
+  "tests": "Repository/Edge, 20 real PostgreSQL checks, 70 Chromium/WebKit browser cases; hosted acceptance not implied",
+  "sourceRef": "fix/auth-access-026-source",
+  "previousSourceSha": "d144a96de5f82f70b51f10f8df17d643cbfdaf99",
+  "revision": "Test-only X.509 DER equality correction for cross-platform PEM line endings; application runtime files unchanged"
 }

@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {createHash,createDecipheriv,createCipheriv,randomBytes} from 'node:crypto';
-const expected='d144a96de5f82f70b51f10f8df17d643cbfdaf99',root=process.cwd(),stage=process.argv[2];
+const expected='4b7f31b976dbe644c82702af082eaa314f89ec6c',root=process.cwd(),stage=process.argv[2];
 const key=Buffer.from(process.env.IWAY_AUTH026_CI_KEY??'','hex');
 if(key.length!==32||!['verify','postgres','browser'].includes(stage))throw Error('Certification configuration unavailable');
 const manifest=JSON.parse(fs.readFileSync('.github/ci/auth026-manifest.json')),sealed=fs.readFileSync('.github/ci/auth026.bundle.enc');
@@ -24,7 +24,7 @@ function run(label,cmd,args,cwd=source){
 }
 let success=false;
 try{
- if(!run('import exact approved source','git',['clone','--quiet','--branch','fix/auth-access-012-013-20261129','--single-branch',bundle,source],temp))throw Error('Source import failed');
+ if(!run('import exact approved source','git',['clone','--quiet','--branch',manifest.sourceRef,'--single-branch',bundle,source],temp))throw Error('Source import failed');
  const head=spawnSync('git',['rev-parse','HEAD'],{cwd:source,encoding:'utf8'});
  if(head.stdout.trim()!==expected)throw Error('Source SHA differs');
  if(!run('locked dependencies','npm',['ci','--ignore-scripts']))throw Error('Dependency installation failed');
