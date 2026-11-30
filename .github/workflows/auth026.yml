@@ -1,0 +1,39 @@
+name: AUTH-ACCESS-026 exact-source certification
+on:
+  push:
+    branches: [release/auth-access-026-certification]
+permissions:
+  contents: read
+jobs:
+  certify:
+    name: Exact source / ${{ matrix.stage }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [verify, postgres, browser]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.16.0'
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.1.4
+      - name: Install disposable database prerequisites
+        if: matrix.stage != 'verify'
+        run: sudo apt-get update && sudo apt-get install -y postgresql-16 openssl
+      - name: Verify exact approved source without public disclosure
+        env:
+          IWAY_AUTH026_CI_KEY: ${{ secrets.IWAY_AUTH026_CI_KEY }}
+        run: node .github/ci/auth026.mjs ${{ matrix.stage }}
+      - name: Retain safe summary and encrypted diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auth026-${{ matrix.stage }}
+          path: certification-output/${{ matrix.stage }}
+          retention-days: 7
