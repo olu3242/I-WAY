@@ -1,4 +1,4 @@
-import {createLifecycleExtensions} from './operations-lifecycle.mjs';
+import {createLifecycleExtensions,lifecycleProjection} from './operations-lifecycle.mjs';
 import{createIdentityExtensions}from'../server/operations-identity.mjs';
 import{createIntegrationExtensions,integrationState}from'./operations-integration.mjs';
 import{createProviderExtensions,providerState}from'./operations-provider.mjs';
@@ -10,7 +10,7 @@ import {createAutomation,runWorkflowTick} from './operations-automation.mjs';
 import {documentMetadata} from './operations-documents.mjs';
 import {createBusinessExtensions,businessState,businessSummary,runNotificationTick} from './operations-business.mjs';
 import {createIntelligenceExtensions,intelligenceState} from './operations-intelligence.mjs';
-import {createRuntimeExtensions,runtimeState,runRuntimeTick} from './operations-runtime.mjs';
+import {createRuntimeExtensions,runtimeState,runRuntimeTick,runAgentTriggerTick,runGovernedLearningTick} from './operations-runtime.mjs';
 import {portalState} from './operations-portal.mjs';
 import {authorize} from './authorization.mjs';
 export function documentState(ops,actor,loads){
@@ -22,5 +22,5 @@ export function documentState(ops,actor,loads){
   documentexceptions:['carrier','dispatcher'].includes(actor.role)&&actor.permissions.includes('document:review')?ops.store.list('documentexception',actor.tenantId).filter(e=>visible.has(e.loadId)):[],
  };
 }
-export function createOperationsFeatures(){return {extensions:{...createLifecycleExtensions(),...createAutomation(),...createDocumentAdapterExtensions(),...createBusinessExtensions(),...createIntelligenceExtensions(),...createRuntimeExtensions(),...createMeasurementExtensions(),...createComplianceExtensions(),...createIdentityExtensions(),...createIntegrationExtensions(),...createProviderExtensions()},views:[integrationState,providerState,complianceState,measurementState,workflowHealth,portalState,documentState,intelligenceState,(ops,actor,loads)=>{const state=runtimeState(ops,actor,loads);return {...state,connectorJobs:state.connectorjobs,agentDecisions:state.agentdecisions,connectorResults:state.connectorresults,governancePolicy:state.governancepolicies[0]??null}},(ops,actor,loads)=>{const state=businessState(ops,actor,loads);return {...state,notificationpreference:state.preferences[0]??null,analytics:businessSummary(ops,actor,loads)}}]};}
-export async function runFeatureTick(ops){return runWorkflowTick(ops)+runNotificationTick(ops)+await runRuntimeTick(ops);}
+export function createOperationsFeatures(){return {extensions:{...createLifecycleExtensions(),...createAutomation(),...createDocumentAdapterExtensions(),...createBusinessExtensions(),...createIntelligenceExtensions(),...createRuntimeExtensions(),...createMeasurementExtensions(),...createComplianceExtensions(),...createIdentityExtensions(),...createIntegrationExtensions(),...createProviderExtensions()},views:[integrationState,providerState,complianceState,measurementState,workflowHealth,portalState,documentState,intelligenceState,(ops,actor,loads)=>{const state=runtimeState(ops,actor,loads);return {...state,connectorJobs:state.connectorjobs,agentDecisions:state.agentdecisions,connectorResults:state.connectorresults,governancePolicy:state.governancepolicies[0]??null}},(ops,actor,loads)=>{const state=businessState(ops,actor,loads);return {...state,notificationpreference:state.preferences[0]??null,analytics:businessSummary(ops,actor,loads)}},(ops,actor,loads)=>({lifecycle:lifecycleProjection(ops,actor,loads)})]};}
+export async function runFeatureTick(ops){const triggered=runAgentTriggerTick(ops);const learned=runGovernedLearningTick(ops);return runWorkflowTick(ops)+runNotificationTick(ops)+await runRuntimeTick(ops)+triggered+learned;}

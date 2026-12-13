@@ -5,6 +5,8 @@ import {fixture} from './helpers/operations-fixture.mjs';
 import {createOperationsFeatures} from '../domain/operations-features.mjs';
 import {readDocument,shippingDocumentReadiness} from '../domain/operations-documents.mjs';
 import {runNotificationTick} from '../domain/operations-business.mjs';
+import {lifecycleProjection,sevenStageRegistry} from '../domain/operations-lifecycle.mjs';
+import {agentIdentityRegistry,runtimeState} from '../domain/operations-runtime.mjs';
 const setup=t=>fixture(t,createOperationsFeatures());
 const current=(f,kind,id)=>f.store.get(kind,id,f.manager.tenantId);
 function bol(f,load){
@@ -93,4 +95,49 @@ test('shipment mirror failure rolls back the new milestone, audit and command re
  const after=f.store.db.prepare('SELECT (SELECT count(*) FROM audit WHERE outcome=?) AS audit,(SELECT count(*) FROM commands) AS commands').get('success');assert.equal(after.audit,before.audit);assert.equal(after.commands,before.commands);
  }finally{f.store.db.exec('DROP TRIGGER fixture_shipment_failure')}
  assert.equal(f.command(f.dispatcher,'load:ready',load).lifecycleState,'ready');
+});
+
+test('seven-stage and agent projections expose only persisted evidence',async t=>{
+ const f=await setup(t),load=f.createLoad();
+ const projection=lifecycleProjection(f.ops,f.manager,[load]);
+ assert.equal(projection.length,1);
+ assert.equal(projection[0].stages.length,sevenStageRegistry.length);
+ assert.equal(projection[0].stages[0].status,'completed');
+ assert.equal(projection[0].stages[5].status,'not_started');
+ assert.equal(projection[0].stages[6].status,'not_started');
+ const runtime=runtimeState(f.ops,f.manager,[load]);
+ assert.equal(runtime.agents.length,Object.keys(agentIdentityRegistry).length);
+ assert.ok(runtime.agents.every(agent=>agent.permissions.length>=1&&agent.tool));
+ assert.equal(runtime.runtimeDisclosure.includes('No autonomous dispatch'),true);
+});
+
+test('feedback and improvement records require persisted delivery and separation',async t=>{
+ const f=await setup(t),created=f.command(f.dispatcher,'load:validate',f.createLoad());
+ let load=f.command(f.dispatcher,'load:assign',created,{driverId:f.driver.id,vehicleId:f.vehicle.id,reason:'Synthetic dispatch'});
+ load=f.command(f.driver,'load:accept',load);
+ load=f.command(f.driver,'load:pickup',load,{stopId:load.stops[0].id});
+ load=f.command(f.driver,'load:transit',load);
+ load=f.command(f.driver,'load:deliver',load,{stopId:load.stops.at(-1).id,proofReference:'ILL-POD'});
+ const feedback=f.command(f.driver,'feedback:submit',load,{rating:5,comments:'Synthetic delivered feedback'});
+ assert.equal(feedback.status,'submitted');
+ assert.throws(()=>f.command(f.driver,'feedback:submit',load,{rating:4,comments:'Duplicate'}),{code:'FEEDBACK_DUPLICATE'});
+ const improvement=f.command(f.dispatcher,'improvement:propose',load,{loadId:load.id,title:'Reduce missed pickup',rationale:'Synthetic observed handoff gap'});
+ assert.equal(improvement.status,'pending');
+ assert.throws(()=>f.command(f.dispatcher,'improvement:approve',improvement,{decision:'approved',reason:'Self approval'}),{code:'FORBIDDEN'});
+ const approved=f.command(f.manager,'improvement:approve',improvement,{decision:'approved',reason:'Independent carrier approval'});
+ assert.equal(approved.status,'approved');
+  const initiationPayload={
+  reference:'NEXT-'+approved.id.slice(0,8),
+  customer:'Illustrative improvement customer',customerId:null,dispatcherId:load.dispatcherId,
+  commodity:'Improved synthetic cargo',weightLb:1000,
+  stops:load.stops.map(stop=>({type:stop.type,location:stop.location,at:new Date(Date.parse(stop.at)+7*86400000).toISOString()})),
+  rateCents:10000,charges:[],factored:false,factorName:null
+  };
+  const initiated=f.command(f.manager,'improvement:initiate',approved,initiationPayload);
+ assert.equal(initiated.newLoadId,initiated.load.id);
+ assert.equal(f.store.get('improvement',approved.id,f.manager.tenantId).initiatedLoadId,initiated.newLoadId);
+  assert.throws(()=>f.command(f.manager,'improvement:initiate',initiated.improvement,initiationPayload),{code:'IMPROVEMENT_STATE'});
+ const projection=lifecycleProjection(f.ops,f.manager,[load])[0];
+ assert.equal(projection.stages.find(stage=>stage.id==='feedback').status,'completed');
+ assert.equal(projection.stages.find(stage=>stage.id==='improve').status,'completed');
 });

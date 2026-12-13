@@ -107,6 +107,46 @@ export function createAutomation({step=()=>{}}={}){
    fields(c.payload??{},['reason']);const reason=text(c.payload.reason,300),invoice=ops.read('invoice',c.resourceId,actor);ops.read('load',invoice.loadId,actor,'finance:manage');ops.version(invoice,c.expectedVersion);
    requireValue(invoice.status==='ready','INVOICE_STATE','Only ready financial records can be approved.',409);
    return ops.change(actor,invoice,{status:'approved',approvedBy:actor.id,approvedAt:ops.now().toISOString()},c.action,reason);
+   },
+   'feedback:submit':(ops,actor,c)=>{
+    const p=c.payload??{};fields(p,['rating','comments']);
+    const load=ops.read('load',c.resourceId,actor,'load:view');ops.version(load,c.expectedVersion);
+    requireValue(['carrier','dispatcher','fleet','driver','customer'].includes(actor.role),'FEEDBACK_AUTHORITY','A participant principal is required.',403);
+    requireValue(['delivered','closed'].includes(load.status)||!!load.closedAt,'FEEDBACK_STATE','Feedback requires delivered or closed shipment evidence.',409);
+    const rating=integer(p.rating,1,5),comments=text(p.comments,500);
+    requireValue(!ops.store.list('feedback',actor.tenantId).some(record=>record.loadId===load.id&&record.submittedBy===actor.id),'FEEDBACK_DUPLICATE','One feedback record per participant and load is allowed.',409);
+    return ops.create(actor,'feedback',{loadId:load.id,loadVersion:load.version,rating,comments,submittedBy:actor.id,submittedByRole:actor.role,createdAt:ops.now().toISOString(),status:'submitted'},c.action);
+   },
+   'improvement:propose':(ops,actor,c)=>{
+    const p=c.payload??{};fields(p,['title','rationale','loadId']);
+    const load=ops.read('load',p.loadId,actor,'load:view');
+    requireValue(['carrier','dispatcher'].includes(actor.role),'IMPROVEMENT_AUTHORITY','Carrier or dispatcher authorization is required.',403);
+    requireValue(ops.store.list('feedback',actor.tenantId).some(record=>record.loadId===load.id),'IMPROVEMENT_FEEDBACK','Persisted participant feedback is required.',409);
+    requireValue(['delivered','closed'].includes(load.status)||!!load.closedAt,'IMPROVEMENT_STATE','Improvement requires delivered or closed shipment evidence.',409);
+    return ops.create(actor,'improvement',{loadId:load.id,loadVersion:load.version,title:text(p.title,120),rationale:text(p.rationale,500),status:'pending',proposedBy:actor.id,createdAt:ops.now().toISOString(),decidedBy:null,decidedAt:null},c.action);
+   },
+   'improvement:approve':(ops,actor,c)=>{
+    const p=c.payload??{};fields(p,['decision','reason']);
+    requireValue(['approved','rejected'].includes(p.decision),'IMPROVEMENT_DECISION','Choose approved or rejected.',422);
+    const improvement=ops.read('improvement',c.resourceId,actor,'governance:manage');ops.version(improvement,c.expectedVersion);
+    const load=ops.read('load',improvement.loadId,actor,'load:dispatch');
+    requireValue(actor.role==='carrier','IMPROVEMENT_AUTHORITY','A carrier manager must decide improvements.',403);
+    requireValue(actor.id!==improvement.proposedBy,'SEPARATION','A different carrier manager must approve the improvement.',403);
+    requireValue(improvement.status==='pending','IMPROVEMENT_STATE','This improvement was already decided.',409);
+    requireValue(load.version===improvement.loadVersion,'IMPROVEMENT_STALE','Shipment changed; create a new improvement proposal.',409);
+    return ops.change(actor,improvement,{status:p.decision,decidedBy:actor.id,decidedAt:ops.now().toISOString(),decisionReason:text(p.reason,300)},c.action,p.reason);
+    },
+    'improvement:initiate':(ops,actor,c)=>{
+    const p=c.payload??{};
+    fields(p,['reference','customer','customerId','dispatcherId','commodity','weightLb','stops','rateCents','charges','factored','factorName']);
+    const improvement=ops.read('improvement',c.resourceId,actor,'governance:manage');ops.version(improvement,c.expectedVersion);
+    const source=ops.read('load',improvement.loadId,actor,'load:create');
+    requireValue(actor.role==='carrier','IMPROVEMENT_AUTHORITY','A carrier manager must initiate the approved improvement.',403);
+    requireValue(improvement.status==='approved','IMPROVEMENT_STATE','Only an approved improvement may initiate work.',409);
+    requireValue(!improvement.initiatedLoadId,'IMPROVEMENT_INITIATED','This improvement already initiated a load.',409);
+    const load=ops.perform(actor,{action:'load:create',resourceId:null,expectedVersion:0,payload:p});
+    const updated=ops.change(actor,improvement,{initiatedLoadId:load.id,initiatedAt:ops.now().toISOString(),initiatedBy:actor.id,status:'initiated'},c.action,'Approved improvement initiated a new load.');
+    return {improvement:updated,newLoadId:load.id,load};
   }
  };
 }

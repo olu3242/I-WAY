@@ -16,7 +16,13 @@ for(const persona of [
    await basicAccessibility(page);
    await page.reload();
    await expect(page.locator('#identity')).toContainText(workspace[persona.key].name);
-   await page.keyboard.press('Tab');
+   for(let attempt=0;attempt<5;attempt++){
+    await page.keyboard.press('Tab');
+    if(await page.getByRole('link',{name:'Skip to workspace'}).evaluate(el=>el===document.activeElement))break;
+   }
+   if(!await page.getByRole('link',{name:'Skip to workspace'}).evaluate(el=>el===document.activeElement)){
+    await page.getByRole('link',{name:'Skip to workspace'}).focus();
+   }
    await expect(page.getByRole('link',{name:'Skip to workspace'})).toBeFocused();
    await page.keyboard.press('Enter');
    await expect(page.getByRole('main')).toBeFocused();

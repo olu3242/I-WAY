@@ -4,7 +4,7 @@
 import {rolePermissions} from '../domain/authorization.mjs';
 import {validateOrganizationSettings,evaluateValidationRule,validateRuleDefinition} from '../domain/enterprise-admin.mjs';
 import {authorizeOrganizationSettings} from '../domain/organization-settings-service.mjs';
-const TYPES=['permission-set','permission-assignment','field-security','validation-rule','related-tab','page-layout','business-unit','location'];
+const TYPES=['permission-set','permission-assignment','field-security','validation-rule','related-tab','page-layout','business-unit','location','object','field','relationship','list-view'];
 const allowed={
  'permission-set':['name','description','grants','denials'],
  'permission-assignment':['name','setIds'],
@@ -13,7 +13,11 @@ const allowed={
  'related-tab':['name','object','relatedObject','label','order'],
  'page-layout':['name','object','fields','tabs'],
  'business-unit':['name','code','active'],
- 'location':['name','address','timeZone','active']
+ 'location':['name','address','timeZone','active'],
+ 'object':['name','label','pluralLabel','active'],
+ 'field':['name','object','label','fieldType','required','defaultValue','active'],
+ 'relationship':['name','object','relatedObject','relationshipType','required','active'],
+ 'list-view':['name','object','columns','filters','sortField','sortDirection','shared']
 };
 const validAction=new Set(Object.values(rolePermissions).flat());
 const idOk=v=>typeof v==='string'&&/^[a-zA-Z0-9][\w-]{0,127}$/.test(v);
@@ -21,6 +25,13 @@ function clean(type,data){
  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(k=>!allowed[type].includes(k)))throw new Error('INVALID_INPUT');
  const json=JSON.stringify(data);if(json.length>12000)throw new Error('INVALID_INPUT');
  if(!idOk(data.name)||data.name.length>128)throw new Error('INVALID_INPUT');
+ if(['object','field','relationship','list-view'].includes(type)){
+  if(!idOk(data.object)&&type!=='object')throw new Error('INVALID_INPUT');
+  if(type==='object'&&(typeof data.label!=='string'||typeof data.pluralLabel!=='string'||typeof data.active!=='boolean'))throw new Error('INVALID_INPUT');
+  if(type==='field'&&(typeof data.label!=='string'||!['text','number','date','datetime','boolean','enum','uuid'].includes(data.fieldType)||typeof data.required!=='boolean'||typeof data.active!=='boolean'))throw new Error('INVALID_INPUT');
+  if(type==='relationship'&&(!idOk(data.relatedObject)||!['lookup','master-detail','many-to-many'].includes(data.relationshipType)||typeof data.required!=='boolean'||typeof data.active!=='boolean'))throw new Error('INVALID_INPUT');
+  if(type==='list-view'&&(!Array.isArray(data.columns)||data.columns.length<1||data.columns.length>30||!data.columns.every(idOk)||typeof data.filters!=='object'||data.filters===null||typeof data.sortField!=='string'||!['asc','desc'].includes(data.sortDirection)||typeof data.shared!=='boolean'))throw new Error('INVALID_INPUT');
+ }
  if(type==='validation-rule'&&!validateRuleDefinition({...data,id:'rule',version:1,enabled:true}))throw new Error('INVALID_INPUT');
  if(type==='field-security'&&(!idOk(data.object)||!idOk(data.field)))throw new Error('INVALID_INPUT');
  if(type==='permission-assignment'&&(!Array.isArray(data.setIds)||data.setIds.length>30||!data.setIds.every(idOk)))throw new Error('INVALID_INPUT');

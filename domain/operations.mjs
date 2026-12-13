@@ -63,7 +63,7 @@ export class Operations{
  state(userId){
   requireValue(this.actor(userId).role!=='platform','FORBIDDEN','Platform governance has no operations view.',403);
   const actor=this.actor(userId),result={actor,tenant:this.store.tenant(actor.tenantId),mode:'Local persistence; hosted behavior is not certified',capabilities:Object.keys(this.extensions)};
-  for(const kind of ['load','shipment','assignment','driver','vehicle','fleet','tracking','exception','workflow','recommendation','approval','invoice']){
+  for(const kind of ['load','shipment','assignment','driver','vehicle','fleet','tracking','exception','workflow','recommendation','approval','invoice','feedback','improvement']){
    result[kind+'s']=this.store.list(kind,actor.tenantId).filter(record=>{
     if(kind==='fleet')return actor.permissions.includes('fleet:manage')||actor.role==='fleet'&&record.id===actor.fleetId;
     if(kind==='driver'||kind==='vehicle'){
