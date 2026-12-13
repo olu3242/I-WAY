@@ -13,14 +13,32 @@ export const agentRegistry=Object.freeze({
  finance:Object.freeze({tool:'finance:readiness',permissions:Object.freeze(['load:view','billing:manage'])})
 });
 export const agentIdentityRegistry=Object.freeze({
- MAX:Object.freeze({runtimeRole:'dispatch',scope:'Dispatch and load coordination'}),
- PULSE:Object.freeze({runtimeRole:'tracking',scope:'Operational monitoring and exceptions'}),
- CLARA:Object.freeze({runtimeRole:'documents',scope:'Compliance and evidence validation'}),
- GUARDIAN:Object.freeze({runtimeRole:'exceptions',scope:'Security, authorization and risk'}),
- FINN:Object.freeze({runtimeRole:'finance',scope:'Financial intelligence and reconciliation'}),
- SAGE:Object.freeze({runtimeRole:'exceptions',scope:'Governed learning and improvement'}),
- ATLAS:Object.freeze({runtimeRole:'tracking',scope:'Routing and journey intelligence'})
+ MAX:Object.freeze({runtimeRole:'dispatch',scope:'Dispatch and load coordination',authorityLevel:1,lifecycle:'active'}),
+ PULSE:Object.freeze({runtimeRole:'tracking',scope:'Operational monitoring and exceptions',authorityLevel:1,lifecycle:'active'}),
+ CLARA:Object.freeze({runtimeRole:'documents',scope:'Compliance and evidence validation',authorityLevel:1,lifecycle:'active'}),
+ GUARDIAN:Object.freeze({runtimeRole:'exceptions',scope:'Security, authorization and risk',authorityLevel:4,lifecycle:'active'}),
+ FINN:Object.freeze({runtimeRole:'finance',scope:'Financial intelligence and reconciliation',authorityLevel:3,lifecycle:'active'}),
+ SAGE:Object.freeze({runtimeRole:'exceptions',scope:'Governed learning and improvement',authorityLevel:1,lifecycle:'active'}),
+ ATLAS:Object.freeze({runtimeRole:'tracking',scope:'Routing and journey intelligence',authorityLevel:1,lifecycle:'active'})
 });
+export const agentAuthorityLevels=Object.freeze({
+ 0:Object.freeze({name:'Observe',execution:false}),
+ 1:Object.freeze({name:'Recommend',execution:false}),
+ 2:Object.freeze({name:'Execute preauthorized',execution:true}),
+ 3:Object.freeze({name:'Human approval required',execution:false}),
+ 4:Object.freeze({name:'Deny',execution:false})
+});
+export function validateAgentAuthority(agentName,requestedAction){
+ const identity=agentIdentityRegistry[agentName];
+ if(!identity||typeof requestedAction!=='string')return {allowed:false,level:null,reason:'UNKNOWN_AGENT_OR_ACTION'};
+ const level=identity.authorityLevel;
+ if(level===4||requestedAction==='execute_consequential'||requestedAction==='execute_financial'||requestedAction==='modify_governance'||requestedAction==='modify_production'||requestedAction==='credential_reset')return {allowed:false,level,reason:'AUTONOMY_DENIED'};
+ if(level===3&&requestedAction==='execute')return {allowed:false,level,reason:'HUMAN_APPROVAL_REQUIRED'};
+ if(level===2&&['observe','recommend','execute_preauthorized'].includes(requestedAction))return {allowed:true,level,reason:'AUTHORIZED'};
+ if(level===1&&['observe','recommend'].includes(requestedAction))return {allowed:true,level,reason:'AUTHORIZED'};
+ if(level===0&&requestedAction==='observe')return {allowed:true,level,reason:'AUTHORIZED'};
+ return {allowed:false,level,reason:'AUTONOMY_LEVEL_DENIED'};
+}
 export const agentTriggerRegistry=Object.freeze({
  load_approved:Object.freeze({agent:'MAX',runtimeRole:'dispatch',eventKind:'approval',status:'approved'}),
  assignment_changed:Object.freeze({agent:'ATLAS',runtimeRole:'tracking',eventKind:'assignment'}),
@@ -127,6 +145,21 @@ export function createRuntimeExtensions(){
   },
   'connector:retry':(ops,a,c)=>retry(ops,a,c,'connectorjob'),
   'connector:cancel':(ops,a,c)=>cancel(ops,a,c,'connectorjob'),
+  'knowledge:approve':(ops,actor,c)=>{
+   const p=c.payload??{};fields(p,['reason']);const reason=text(p.reason,300);
+   requireValue(actor.role==='carrier','KNOWLEDGE_AUTHORITY','A carrier manager must approve knowledge.',403);
+   const knowledge=ops.read('agentknowledge',c.resourceId,actor,'governance:manage');ops.version(knowledge,c.expectedVersion);
+   requireValue(knowledge.status==='pending','KNOWLEDGE_STATE','Only pending knowledge can be approved.',409);
+   requireValue(actor.id!==knowledge.proposedBy,'SEPARATION','Knowledge must be approved by a different principal.',403);
+   return ops.change(actor,knowledge,{status:'approved',decidedBy:actor.id,decidedAt:ops.now().toISOString(),decisionReason:reason,activeVersion:knowledge.knowledgeVersion},c.action,reason);
+  },
+  'knowledge:reject':(ops,actor,c)=>{
+   const p=c.payload??{};fields(p,['reason']);const reason=text(p.reason,300);
+   requireValue(actor.role==='carrier','KNOWLEDGE_AUTHORITY','A carrier manager must reject knowledge.',403);
+   const knowledge=ops.read('agentknowledge',c.resourceId,actor,'governance:manage');ops.version(knowledge,c.expectedVersion);
+   requireValue(knowledge.status==='pending','KNOWLEDGE_STATE','Only pending knowledge can be rejected.',409);
+   return ops.change(actor,knowledge,{status:'rejected',decidedBy:actor.id,decidedAt:ops.now().toISOString(),decisionReason:reason},c.action,reason);
+  },
   'governance:update':(ops,actor,c)=>{
    const p=c.payload??{};fields(p,['enabled','disabledTools','reason']);ops.guard(actor,'governance:manage',safeScope(actor));const reason=text(p.reason,300);
    requireValue(actor.role==='carrier'&&typeof p.enabled==='boolean'&&Array.isArray(p.disabledTools)&&new Set(p.disabledTools).size===p.disabledTools.length&&p.disabledTools.every(x=>governedTools.includes(x)),'GOVERNANCE','Choose only known advisory tools and an explicit enablement state.');
@@ -253,6 +286,19 @@ export function runAgentTriggerTick(ops){
  for(const tenant of tenants){
   const carrier=ops.store.db.prepare('SELECT data FROM users WHERE tenant_id=?').all(tenant.id).map(row=>JSON.parse(row.data)).find(user=>user.active!==false&&user.role==='carrier');
   if(!carrier)continue;
+  const queued=ops.store.list('agenttrigger',tenant.id).filter(item=>item.status==='queued');
+  for(const item of queued){
+   const source=ops.store.get('load',item.loadId,tenant.id);
+   const active=ops.store.list('orchestration',tenant.id).some(job=>job.loadId===item.loadId&&!terminal.includes(job.status));
+   if(active||!source)continue;
+   const trigger=agentTriggerRegistry[item.trigger];
+   if(!trigger)continue;
+   const authority=plan(carrier,source).find(step=>step.role===trigger.runtimeRole);
+   if(!authority)continue;
+   ops.store.update('agenttrigger',item.id,tenant.id,item.version,{status:'triggered'});
+   jobRecord(ops,carrier,source,'orchestration',{plan:[authority],source:'authorized-queued-workflow-event',model:null,registryVersion:'1',triggerKey:item.key,handoff:item.handoff},'agenttrigger:promote');
+   created++;
+  }
   const load=ops.store.list('load',tenant.id).at(-1);
   if(!load)continue;
   const actor=carrier;
@@ -264,7 +310,8 @@ export function runAgentTriggerTick(ops){
    ...ops.store.list('workflow',tenant.id).filter(item=>item.status==='retry'||item.status==='waiting_approval').map(item=>({trigger:item.status==='retry'?'stalled_workflow':'load_approved',kind:'workflow',id:item.id,loadId:item.loadId,status:item.status})),
    ...ops.store.list('document',tenant.id).map(item=>({trigger:'document_submitted',kind:'document',id:item.id,loadId:item.loadId,status:item.status})),
    ...ops.store.list('invoice',tenant.id).map(item=>({trigger:'financial_settlement',kind:'invoice',id:item.id,loadId:item.loadId,status:item.status})),
-   ...ops.store.list('feedback',tenant.id).map(item=>({trigger:'feedback_improvement',kind:'feedback',id:item.id,loadId:item.loadId,status:item.status}))
+   ...ops.store.list('feedback',tenant.id).map(item=>({trigger:'feedback_improvement',kind:'feedback',id:item.id,loadId:item.loadId,status:item.status})),
+   ...ops.store.list('improvement',tenant.id).map(item=>({trigger:'feedback_improvement',kind:'improvement',id:item.id,loadId:item.loadId,status:item.status}))
   ];
   for(const event of eventSets){
    const trigger=agentTriggerRegistry[event.trigger];
@@ -279,13 +326,38 @@ export function runAgentTriggerTick(ops){
      const authority=plan(actor,source).find(step=>step.role===trigger.runtimeRole);
      if(!authority)return;
      const active=ops.store.list('orchestration',tenant.id).some(job=>job.loadId===source.id&&!terminal.includes(job.status));
-     if(active)return;
      const now=ops.now().toISOString();
-     ops.store.insert('agenttrigger',tenant.id,{key,agent:trigger.agent,trigger:event.trigger,runtimeRole:trigger.runtimeRole,eventKind:event.kind,eventId:event.id,loadId:source.id,createdAt:now,status:'triggered'});
-     jobRecord(ops,actor,source,'orchestration',{plan:[authority],source:'authorized-workflow-event',model:null,registryVersion:'1',triggerKey:key},'agenttrigger:create');
+    const queued=ops.store.insert('agenttrigger',tenant.id,{key,agent:trigger.agent,trigger:event.trigger,runtimeRole:trigger.runtimeRole,eventKind:event.kind,eventId:event.id,loadId:source.id,createdAt:now,status:active?'queued':'triggered',handoff:{from:'workflow-event',to:trigger.agent,correlationId:key}});
+    if(active)return;
+    queued.status='triggered';
+    ops.store.update('agenttrigger',queued.id,tenant.id,queued.version,{status:'triggered'});
+    jobRecord(ops,actor,source,'orchestration',{plan:[authority],source:'authorized-workflow-event',model:null,registryVersion:'1',triggerKey:key,handoff:queued.handoff},'agenttrigger:create');
      created++;
     });
    }catch(error){continue}
+  }
+ }
+ return created;
+}
+export function runGovernedLearningTick(ops){
+ let created=0;
+ for(const tenant of ops.store.db.prepare('SELECT id FROM tenants').all()){
+  const carrier=ops.store.db.prepare('SELECT data FROM users WHERE tenant_id=?').all(tenant.id).map(row=>JSON.parse(row.data)).find(user=>user.active!==false&&user.role==='carrier');
+  if(!carrier)continue;
+  for(const improvement of ops.store.list('improvement',tenant.id).filter(item=>item.status==='approved')){
+   const feedback=ops.store.list('feedback',tenant.id).filter(item=>item.loadId===improvement.loadId);
+   if(!feedback.length)continue;
+   const key='sage:knowledge:'+improvement.id;
+   if(ops.store.list('agentknowledge',tenant.id).some(item=>item.key===key))continue;
+   const proposal=ops.store.insert('agentknowledge',tenant.id,{
+    key,agent:'SAGE',loadId:improvement.loadId,improvementId:improvement.id,
+    feedbackIds:feedback.map(item=>item.id),status:'pending',
+    knowledgeVersion:'1',payload:{title:improvement.title,rationale:improvement.rationale},
+    provenance:{provider:'deterministic-local',model:null,live:false},
+    proposedBy:carrier.id,createdAt:ops.now().toISOString(),decidedBy:null,decidedAt:null
+   });
+   ops.store.audit(carrier,'agentlearning:propose',proposal.id,'success',{improvementId:improvement.id,feedbackCount:feedback.length,status:'pending'},ops.now().toISOString());
+   created++;
   }
  }
  return created;
@@ -333,10 +405,11 @@ export function runtimeState(ops,actor,visibleLoads){
   const decisions=ops.store.list('agentdecision',actor.tenantId).filter(decision=>{
    return orchestrationIds.has(decision.jobId)&&decision.role===identity.runtimeRole;
   }).length;
-  return {name,runtimeRole:identity.runtimeRole,scope:identity.scope,tool:runtime.tool,permissions:[...runtime.permissions],activeJobs,decisions};
+   return {name,runtimeRole:identity.runtimeRole,scope:identity.scope,authorityLevel:identity.authorityLevel,authorityName:agentAuthorityLevels[identity.authorityLevel].name,lifecycle:identity.lifecycle,tool:runtime.tool,permissions:[...runtime.permissions],activeJobs,decisions};
  });
  return {orchestrations,connectorjobs,runtimeTools:can(actor,'governance:manage',safeScope(actor))?governedTools:[],
   agents,
+   agentKnowledge:actor.role==='carrier'?ops.store.list('agentknowledge',actor.tenantId).filter(item=>loads.has(item.loadId)):[],
   agentTriggers:ops.store.list('agenttrigger',actor.tenantId).filter(item=>loads.has(item.loadId)).map(item=>({key:item.key,agent:item.agent,trigger:item.trigger,runtimeRole:item.runtimeRole,eventKind:item.eventKind,eventId:item.eventId,loadId:item.loadId,createdAt:item.createdAt,status:item.status})),
   agentdecisions:ops.store.list('agentdecision',actor.tenantId).filter(d=>orchestrationIds.has(d.jobId)&&agentRegistry[d.role]?.permissions.every(p=>can(actor,p,loads.get(d.loadId)))),
   connectorresults:ops.store.list('connectorresult',actor.tenantId).filter(r=>connectorIds.has(r.jobId)&&(!r.snapshot?.invoiceId||can(actor,'billing:manage',loads.get(r.loadId)))),

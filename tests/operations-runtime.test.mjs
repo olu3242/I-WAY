@@ -6,7 +6,7 @@ import {fixture} from './helpers/operations-fixture.mjs';
 import {OperationsStore} from '../server/operations-store.mjs';
 import {Operations} from '../domain/operations.mjs';
 import {createAutomation} from '../domain/operations-automation.mjs';
-import {createRuntimeExtensions,agentRegistry,governedTools,agentTriggerRegistry,claimJob,completeJob,executeAdvisory,runRuntimeTick,runAgentTriggerTick,runtimeState,runtimeIntegritySQL} from '../domain/operations-runtime.mjs';
+import {createRuntimeExtensions,agentRegistry,agentIdentityRegistry,agentAuthorityLevels,validateAgentAuthority,governedTools,agentTriggerRegistry,claimJob,completeJob,executeAdvisory,runRuntimeTick,runAgentTriggerTick,runGovernedLearningTick,runtimeState,runtimeIntegritySQL} from '../domain/operations-runtime.mjs';
 import {localConnectorAdapters,invokeConnector} from '../domain/operations-connectors.mjs';
 
 const extensions=()=>({...createAutomation(),...createRuntimeExtensions()});
@@ -271,7 +271,35 @@ test('workflow event trigger registry creates deduplicated advisory jobs',async 
  const second=runAgentTriggerTick(f.ops);
  assert.ok(first>=1);assert.equal(second,0);
  const triggers=f.store.list('agenttrigger',f.manager.tenantId);
- assert.equal(triggers.length,1);
+ assert.equal(triggers.length,2);
  assert.ok(triggers.every(trigger=>['MAX','ATLAS','PULSE','CLARA','GUARDIAN','FINN','SAGE'].includes(trigger.agent)));
  assert.ok(f.store.list('orchestration',f.manager.tenantId).length>=1);
+ await runRuntimeTick(f.ops);
+ const promoted=runAgentTriggerTick(f.ops);
+ assert.equal(promoted,1);
+ assert.equal(f.store.list('agenttrigger',f.manager.tenantId).filter(trigger=>trigger.status==='queued').length,0);
+});
+
+test('agent authority levels are deny-by-default and learning promotion requires carrier approval',async t=>{
+ assert.deepEqual(validateAgentAuthority('GUARDIAN','execute'),{allowed:false,level:4,reason:'AUTONOMY_DENIED'});
+ assert.deepEqual(validateAgentAuthority('FINN','execute'),{allowed:false,level:3,reason:'HUMAN_APPROVAL_REQUIRED'});
+ assert.equal(validateAgentAuthority('MAX','recommend').allowed,true);
+ assert.equal(validateAgentAuthority('MAX','execute').allowed,false);
+ assert.equal(validateAgentAuthority('UNKNOWN','observe').allowed,false);
+ assert.equal(Object.keys(agentAuthorityLevels).length,5);
+
+ const f=await setup(t),load=delivered(f);
+ const feedback=f.command(f.manager,'feedback:submit',load,{rating:5,comments:'Synthetic improvement evidence'});
+ assert.equal(feedback.status,'submitted');
+ const improvement=f.command(f.dispatcher,'improvement:propose',load,{loadId:load.id,title:'Reduce delay',rationale:'Synthetic evidence'});
+ assert.equal(improvement.status,'pending');
+ const decided=f.command(f.manager,'improvement:approve',improvement,{decision:'approved',reason:'Independent improvement approval'});
+ assert.equal(decided.status,'approved');
+ assert.equal(runGovernedLearningTick(f.ops),1);
+ const knowledge=f.store.list('agentknowledge',f.manager.tenantId)[0];
+ assert.equal(knowledge.status,'pending');
+ assert.equal(knowledge.agent,'SAGE');
+ assert.throws(()=>f.command(f.manager,'knowledge:approve',knowledge,{reason:'Same principal cannot approve'}),e=>e.code==='SEPARATION');
+ const rejected=f.command(f.manager,'knowledge:reject',knowledge,{reason:'Synthetic learning rejection'});
+ assert.equal(rejected.status,'rejected');
 });

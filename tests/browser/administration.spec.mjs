@@ -109,6 +109,7 @@ test('platform administration exposes workflow and agent activity from persisted
  await page.getByRole('button',{name:'Agent activity',exact:true}).click();
  await expect(page.getByText('MAX',{exact:true})).toBeVisible();
  await expect(page.getByText('ATLAS',{exact:true})).toBeVisible();
+ await expect(page.locator('.admin-panel').filter({hasText:'MAX'}).first()).toContainText('L1 · Recommend');
  await page.getByRole('button',{name:'Action center',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Action center',exact:true}).last()).toBeVisible();
  await basicAccessibility(page);
