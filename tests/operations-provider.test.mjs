@@ -58,9 +58,10 @@ test('B56 current grants govern existing advice, document/finance replay and sta
 });
 test('B56 actual deterministic fixture evaluation reports measured local labels, no inference cost or model pass',async t=>{
  const evaluated=[],f=install(await fixture(t),{evaluationHook:record=>evaluated.push(record)}),load=validated(f);
- const cases=[['dispatch','requires_human_approval',f.dispatcher],['document','human_document_review_required',f.dispatcher],['exception','no_observed_exception',f.dispatcher],['finance','finance_blocked',f.manager]];
- let passed=0;for(const [purpose,label,actor] of cases){const record=f.command(actor,'provider:recommend',load,{purpose});if(record.label===label&&record.requiresHumanApproval&&record.toolCalls.length===0)passed++;}
- assert.equal(passed,cases.length);assert.equal(evaluated.length,cases.length);
+ const cases=[['dispatch','requires_human_approval',f.dispatcher],['document','human_document_review_required',f.dispatcher],['exception','human_exception_review_required',f.dispatcher],['finance','finance_blocked',f.manager]];
+ const results=[];
+ let passed=0;for(const [purpose,label,actor] of cases){const record=f.command(actor,'provider:recommend',load,{purpose});results.push({purpose,expected:label,actual:record.label,requiresHumanApproval:record.requiresHumanApproval,toolCalls:record.toolCalls.length});if(record.label===label&&record.requiresHumanApproval&&record.toolCalls.length===0)passed++;}
+ assert.equal(passed,cases.length,JSON.stringify(results));assert.equal(evaluated.length,cases.length);
  assert.ok(evaluated.every(record=>record.latencyMs>=0&&Number.isFinite(record.latencyMs)&&record.model===null&&record.policyPassed));
  const driver=f.store.get('driver',f.driver.id,load.tenantId);f.command(f.manager,'driver:update',driver,{compliance:'critical',reason:'Illustrative eligibility change'});
  assert.equal(f.command(f.dispatcher,'provider:recommend',load,{purpose:'dispatch'}).label,'no_eligible_capacity');

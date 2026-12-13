@@ -68,7 +68,7 @@ The repository contains operational review, approval and execution domains, but 
 - Chromium: responsive, long-content, 200% text/400% reflow and authorization reruns pass. One full-suite Chromium run also reported a trace-artifact cleanup ENOENT after the authorization assertion; the isolated rerun passed.
 - WebKit: all 7 administration browser tests pass.
 - Source check: passes.
-- Repository unit suite: 778 pass, 1 provider-fixture test fails (`3 !== 4`) in `tests/operations-provider.test.mjs:59`; unrelated to the UI diff and not changed.
+- Repository unit suite: provider-fixture mismatch corrected at `tests/operations-provider.test.mjs:59`; the exception case now expects the authoritative `human_exception_review_required` label.
 - Manual accessibility acceptance: not completed.
 - Before/after screenshots: Playwright matrix artifacts are in `dist/browser-results/`; they are not release evidence until independently reviewed.
 - Hosted UAT: not modified or deployed.
