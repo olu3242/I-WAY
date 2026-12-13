@@ -12,6 +12,15 @@ export const agentRegistry=Object.freeze({
  exceptions:Object.freeze({tool:'exceptions:summary',permissions:Object.freeze(['load:view'])}),
  finance:Object.freeze({tool:'finance:readiness',permissions:Object.freeze(['load:view','billing:manage'])})
 });
+export const agentIdentityRegistry=Object.freeze({
+ MAX:Object.freeze({runtimeRole:'dispatch',scope:'Dispatch and load coordination'}),
+ PULSE:Object.freeze({runtimeRole:'tracking',scope:'Operational monitoring and exceptions'}),
+ CLARA:Object.freeze({runtimeRole:'documents',scope:'Compliance and evidence validation'}),
+ GUARDIAN:Object.freeze({runtimeRole:'exceptions',scope:'Security, authorization and risk'}),
+ FINN:Object.freeze({runtimeRole:'finance',scope:'Financial intelligence and reconciliation'}),
+ SAGE:Object.freeze({runtimeRole:'exceptions',scope:'Governed learning and improvement'}),
+ ATLAS:Object.freeze({runtimeRole:'tracking',scope:'Routing and journey intelligence'})
+});
 export const governedTools=Object.freeze([...Object.values(agentRegistry).map(a=>a.tool),...connectorCapabilities.map(c=>'connector:'+c)]);
 const jobKinds=['orchestration','connectorjob'];
 const terminal=['completed','cancelled','dead_letter','blocked'];
@@ -265,7 +274,16 @@ export function runtimeState(ops,actor,visibleLoads){
  const loads=new Map(visible.map(l=>[l.id,l]));
  const jobs=kind=>ops.store.list(kind,actor.tenantId).filter(j=>loads.has(j.loadId)&&can(actor,permission(j),loads.get(j.loadId))&&(j.capability!=='accounting'||can(actor,'billing:manage',loads.get(j.loadId))));
  const orchestrations=jobs('orchestration'),connectorjobs=jobs('connectorjob'),orchestrationIds=new Set(orchestrations.map(j=>j.id)),connectorIds=new Set(connectorjobs.map(j=>j.id));
+ const agents=Object.entries(agentIdentityRegistry).map(([name,identity])=>{
+  const runtime=agentRegistry[identity.runtimeRole];
+  const activeJobs=orchestrations.filter(job=>job.plan?.some(step=>step.role===identity.runtimeRole)).length;
+  const decisions=ops.store.list('agentdecision',actor.tenantId).filter(decision=>{
+   return orchestrationIds.has(decision.jobId)&&decision.role===identity.runtimeRole;
+  }).length;
+  return {name,runtimeRole:identity.runtimeRole,scope:identity.scope,tool:runtime.tool,permissions:[...runtime.permissions],activeJobs,decisions};
+ });
  return {orchestrations,connectorjobs,runtimeTools:can(actor,'governance:manage',safeScope(actor))?governedTools:[],
+  agents,
   agentdecisions:ops.store.list('agentdecision',actor.tenantId).filter(d=>orchestrationIds.has(d.jobId)&&agentRegistry[d.role]?.permissions.every(p=>can(actor,p,loads.get(d.loadId)))),
   connectorresults:ops.store.list('connectorresult',actor.tenantId).filter(r=>connectorIds.has(r.jobId)&&(!r.snapshot?.invoiceId||can(actor,'billing:manage',loads.get(r.loadId)))),
   governancepolicies:can(actor,'governance:manage',safeScope(actor))?ops.store.list('governancepolicy',actor.tenantId):[],

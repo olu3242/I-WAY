@@ -114,4 +114,14 @@ nav > a[href$="app"] {
 .admin-find{min-width:44px}.admin-find input{min-width:44px}
 @media(max-width:760px){.admin-signout{display:none}.admin-find input{width:100%;max-width:none}}
 @media(min-width:761px) and (max-width:800px){.admin-breadcrumb,.admin-signout{display:none}.admin-topbar{grid-template-columns:minmax(0,1fr) minmax(180px,280px)}.admin-find{justify-self:end;width:min(280px,100%)}}
+.admin-lifecycle{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.admin-lifecycle-stage{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start;border:1px solid var(--admin-border);border-radius:12px;padding:12px;min-width:0}
+.admin-lifecycle-stage>div{display:flex;flex-wrap:wrap;gap:6px 10px}
+.admin-lifecycle-stage>div span{color:var(--admin-muted);font-size:12px}
+.admin-lifecycle-stage p{grid-column:1/-1;margin:2px 0;color:var(--admin-muted);font-size:13px;overflow-wrap:anywhere}
+.admin-lifecycle-stage time{grid-column:1;color:var(--admin-muted);font-size:12px}
+.admin-lifecycle-stage .admin-status{justify-self:end;grid-row:1;grid-column:2}
+.admin-lifecycle-stage.completed{border-left:3px solid var(--admin-success)}
+.admin-lifecycle-stage.active,.admin-lifecycle-stage.pending{border-left:3px solid #8A5300}
+.admin-lifecycle-stage.blocked,.admin-lifecycle-stage.not_started{border-left:3px solid var(--admin-border)}
 @media(max-width:400px){.admin-metrics{grid-template-columns:1fr}.admin-topbar{grid-template-columns:auto minmax(0,1fr)}.admin-signout{display:none}.admin-breadcrumb{font-size:12px}.admin-page h1{font-size:26px}.admin-panel{padding:16px}}

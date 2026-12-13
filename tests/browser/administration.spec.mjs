@@ -99,3 +99,17 @@ test('platform administration supports 200 percent text and 400 percent reflow',
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1);
  expect(overflow).toBe(false);
 });
+
+test('platform administration exposes workflow and agent activity from persisted state',async({page,workspace})=>{
+ await signIn(page,workspace,workspace.manager);
+ await page.goto(workspace.baseURL+'/admin');
+ await page.setViewportSize({width:1440,height:900});
+ await page.getByRole('button',{name:'Workflow lifecycle',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Seven-stage workflow',exact:true}).last()).toBeVisible();
+ await page.getByRole('button',{name:'Agent activity',exact:true}).click();
+ await expect(page.getByText('MAX',{exact:true})).toBeVisible();
+ await expect(page.getByText('ATLAS',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Action center',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Action center',exact:true}).last()).toBeVisible();
+ await basicAccessibility(page);
+});

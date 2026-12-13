@@ -5,6 +5,8 @@ import {fixture} from './helpers/operations-fixture.mjs';
 import {createOperationsFeatures} from '../domain/operations-features.mjs';
 import {readDocument,shippingDocumentReadiness} from '../domain/operations-documents.mjs';
 import {runNotificationTick} from '../domain/operations-business.mjs';
+import {lifecycleProjection,sevenStageRegistry} from '../domain/operations-lifecycle.mjs';
+import {agentIdentityRegistry,runtimeState} from '../domain/operations-runtime.mjs';
 const setup=t=>fixture(t,createOperationsFeatures());
 const current=(f,kind,id)=>f.store.get(kind,id,f.manager.tenantId);
 function bol(f,load){
@@ -93,4 +95,18 @@ test('shipment mirror failure rolls back the new milestone, audit and command re
  const after=f.store.db.prepare('SELECT (SELECT count(*) FROM audit WHERE outcome=?) AS audit,(SELECT count(*) FROM commands) AS commands').get('success');assert.equal(after.audit,before.audit);assert.equal(after.commands,before.commands);
  }finally{f.store.db.exec('DROP TRIGGER fixture_shipment_failure')}
  assert.equal(f.command(f.dispatcher,'load:ready',load).lifecycleState,'ready');
+});
+
+test('seven-stage and agent projections expose only persisted evidence',async t=>{
+ const f=await setup(t),load=f.createLoad();
+ const projection=lifecycleProjection(f.ops,f.manager,[load]);
+ assert.equal(projection.length,1);
+ assert.equal(projection[0].stages.length,sevenStageRegistry.length);
+ assert.equal(projection[0].stages[0].status,'completed');
+ assert.equal(projection[0].stages[5].status,'not_started');
+ assert.equal(projection[0].stages[6].status,'not_started');
+ const runtime=runtimeState(f.ops,f.manager,[load]);
+ assert.equal(runtime.agents.length,Object.keys(agentIdentityRegistry).length);
+ assert.ok(runtime.agents.every(agent=>agent.permissions.length>=1&&agent.tool));
+ assert.equal(runtime.runtimeDisclosure.includes('No autonomous dispatch'),true);
 });

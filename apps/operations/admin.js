@@ -4,7 +4,7 @@ const sidebar=document.querySelector('#admin-sidebar');
 const menu=document.querySelector('#admin-menu');
 const quickFind=document.querySelector('#quick-find');
 const dialog=document.querySelector('#record-dialog');
-let csrf='',settingsVersion=0,settings={},audit=[],items=[],currentView='overview',activeKind='permission-set';
+let csrf='',settingsVersion=0,settings={},audit=[],items=[],operationsState={},currentView='overview',activeKind='permission-set';
 const kinds=[
  ['permission-set','Permission sets'],['field-security','Field security'],['validation-rule','Validation rules'],
  ['related-tab','Related tabs'],['page-layout','Page layouts'],['business-unit','Business units'],['location','Locations'],
@@ -49,6 +49,7 @@ async function refreshAudit(){
 async function refresh(){
  try{
   const session=await api('/api/ops/state');csrf=session.csrf;
+   operationsState=session;
   document.querySelector('#admin-identity').textContent=session.actor.name+' · '+human(session.actor.role);
   const response=await api('/api/ops/admin/settings');
   settingsVersion=response.version;settings=response.settings||{};
@@ -111,10 +112,46 @@ function auditView(){
  '<div class="admin-grid-equal"><section class="admin-panel"><h2>History</h2>'+(rows?'<ol class="admin-timeline">'+rows+'</ol>':'<p class="admin-empty">No administration audit events are available.</p>')+'</section>'+
  '<aside class="admin-panel"><h2>Retention</h2><dl class="admin-details">'+detail('Scope','Tenant')+detail('Record count',filtered.length)+detail('Source','Administration audit service')+'</dl></aside></div>';
 }
+function workflowView(){
+ const projections=operationsState.lifecycle||[];
+ const filter=quickFind.value.trim().toLowerCase();
+ const filtered=projections.filter(item=>[item.reference,item.loadStatus,item.invoiceStatus].join(' ').toLowerCase().includes(filter));
+ return recordHeader('Seven-stage workflow','Authoritative stage evidence by persisted shipment state.')+
+ '<div class="admin-grid-equal">'+filtered.map(item=>'<section class="admin-panel"><div class="admin-panel-header"><h2>'+esc(item.reference||item.loadId)+'</h2>'+status(human(item.loadStatus))+'</div>'+
+ '<ol class="admin-lifecycle">'+item.stages.map(stage=>'<li class="admin-lifecycle-stage '+esc(stage.status)+'"><div><strong>'+esc(stage.label)+'</strong><span>'+esc(human(stage.owner))+'</span></div><p>'+esc(stage.detail)+'</p>'+ (stage.timestamp?'<time>'+esc(date(stage.timestamp))+'</time>':'')+'<span class="admin-status '+(stage.status==='completed'?'admin-status-success':stage.status==='pending'||stage.status==='active'?'admin-status-warning':'')+'">'+esc(human(stage.status))+'</span></li>').join('')+'</ol>'+
+ '<p class="muted small">Invoice: '+esc(item.invoiceStatus||'Not prepared')+'</p></section>').join('')+'</div>'+
+ (filtered.length?'':'<p class="admin-empty">No shipment lifecycle records are visible.</p>');
+}
+function agentsView(){
+ const agents=operationsState.agents||[];
+ return recordHeader('Agent activity','Actual runtime identities mapped to existing governed capabilities.')+
+ '<section class="admin-grid-equal">'+agents.map(agent=>'<article class="admin-panel"><div class="admin-panel-header"><h2>'+esc(agent.name)+'</h2>'+status('Runtime mapped')+'</div>'+
+ '<dl class="admin-details">'+detail('Runtime role',agent.runtimeRole)+detail('Scope',agent.scope)+detail('Tool',agent.tool)+detail('Active jobs',agent.activeJobs)+detail('Persisted decisions',agent.decisions)+'</dl>'+
+ '<p class="muted small">No autonomous action is permitted from this view.</p></article>').join('')+'</section>'+
+ (!agents.length?'<p class="admin-empty">No authorized runtime agent evidence is visible.</p>':'');
+}
+function actionsView(){
+ const approvals=(operationsState.approvals||[]).filter(item=>item.status==='pending');
+ const exceptions=(operationsState.exceptions||[]).filter(item=>item.status==='open');
+ const workflows=(operationsState.workflows||[]).filter(item=>['pending','waiting_approval','retry','failed'].includes(item.status));
+ const agentItems=(operationsState.agentDecisions||operationsState.agentdecisions||[]).slice(-20);
+ const rows=[
+  ...approvals.map(item=>({title:'Approval request',detail:'Load '+esc(item.loadId),status:'Pending',key:item.id})),
+  ...exceptions.map(item=>({title:'Operational exception',detail:human(item.type)+' · '+esc(item.reason||''),status:'Open',key:item.id})),
+  ...workflows.map(item=>({title:'Workflow '+human(item.checkpoint||item.status),detail:'Load '+esc(item.loadId||''),status:human(item.status),key:item.id})),
+  ...agentItems.map(item=>({title:'Agent decision '+esc(item.role||''),detail:esc(item.explanation||item.tool||''),status:'Advisory',key:item.id}))
+ ];
+ return recordHeader('Action center','Consolidated authorized approvals, exceptions, workflow holds and agent recommendations.')+
+ '<section class="admin-panel"><div class="admin-panel-header"><h2>Pending actions</h2>'+status(rows.length+' items',false,rows.length>0)+'</div>'+
+ (rows.length?'<div class="admin-table-wrap" tabindex="0" role="region" aria-label="Action center items"><table><thead><tr><th>Action</th><th>Context</th><th>Status</th><th>Technical identifier</th></tr></thead><tbody>'+rows.map(row=>'<tr><td><strong>'+esc(row.title)+'</strong></td><td>'+esc(row.detail)+'</td><td>'+status(row.status,false,row.status==='Pending'||row.status==='Open')+'</td><td><span class="admin-technical">'+esc(row.key||'')+'</span></td></tr>').join('')+'</tbody></table></div>':'<p class="admin-empty">No pending actions are available.</p>')+'</section>';
+}
 function render(){
  if(currentView==='company')view.innerHTML=company();
  else if(currentView==='configuration')view.innerHTML=configuration();
  else if(currentView==='audit')view.innerHTML=auditView();
+ else if(currentView==='workflow')view.innerHTML=workflowView();
+ else if(currentView==='agents')view.innerHTML=agentsView();
+ else if(currentView==='actions')view.innerHTML=actionsView();
  else view.innerHTML=overview();
 }
 document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{
