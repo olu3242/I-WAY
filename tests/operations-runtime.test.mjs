@@ -273,6 +273,7 @@ test('workflow event trigger registry creates deduplicated advisory jobs',async 
  const triggers=f.store.list('agenttrigger',f.manager.tenantId);
  assert.equal(triggers.length,2);
  assert.ok(triggers.every(trigger=>['MAX','ATLAS','PULSE','CLARA','GUARDIAN','FINN','SAGE'].includes(trigger.agent)));
+ assert.ok(triggers.every(trigger=>trigger.handoff.contract==='AgentTriggerEventV1'&&trigger.handoff.correlationId===trigger.key));
  assert.ok(f.store.list('orchestration',f.manager.tenantId).length>=1);
  await runRuntimeTick(f.ops);
  const promoted=runAgentTriggerTick(f.ops);

@@ -76,7 +76,7 @@ The repository contains an Implemented-Unverified seven-stage lifecycle projecti
 - CS04 Object Manager foundation: tenant-scoped object, field, relationship and list-view metadata CRUD is implemented in `server/operations-admin.mjs` and covered by focused administration tests.
 - CS05/CS06 projections: `lifecycleProjection` and `agentIdentityRegistry` expose existing persisted state only; no autonomous action or invented transition is added.
 - Agent trigger implementation SHA: `98189df32c2b97ceb7428aacb946902dd2073fee`; agent trigger registry and deduplicated advisory jobs; 783/783 unit tests, Chromium 22/22, WebKit 22/22 and source/syntax pass before the register commit.
-- Agentic authority follow-up: L0-L4 matrix, distinct-event queue promotion, Agent Manager authority/knowledge surfaces and governed learning proposals implemented. Exact-SHA local evidence: 784/784 unit, Chromium 22/22, WebKit 22/22, source/syntax pass. Live model and consequential execution remain BLOCKED.
+- Agentic handoff follow-up: typed AgentTriggerEventV1 correlation, queue promotion and Agent Manager correlation display implemented. Exact-SHA evidence: 784/784 unit, Chromium 22/22, WebKit 22/22, source/syntax pass.
 - Manual accessibility acceptance: not completed.
 - Before/after screenshots: Playwright matrix artifacts are in `dist/browser-results/`; they are not release evidence until independently reviewed.
 - Hosted UAT: not modified or deployed.

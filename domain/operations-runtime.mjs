@@ -49,6 +49,10 @@ export const agentTriggerRegistry=Object.freeze({
  financial_settlement:Object.freeze({agent:'FINN',runtimeRole:'finance',eventKind:'invoice'}),
  feedback_improvement:Object.freeze({agent:'SAGE',runtimeRole:'exceptions',eventKind:'feedback'})
 });
+export const agentHandoffRegistry=Object.freeze({
+ workflow_event:Object.freeze({from:'workflow-event',contract:'AgentTriggerEventV1',required:['correlationId','agent','trigger','eventKind','eventId','loadId']}),
+ agent_persona:Object.freeze({from:'agent',to:'persona',contract:'AgentPersonaHandoffV1',required:['correlationId','agent','recommendation','approvalRequired','outcome']})
+});
 export const governedTools=Object.freeze([...Object.values(agentRegistry).map(a=>a.tool),...connectorCapabilities.map(c=>'connector:'+c)]);
 const jobKinds=['orchestration','connectorjob'];
 const terminal=['completed','cancelled','dead_letter','blocked'];
@@ -296,7 +300,7 @@ export function runAgentTriggerTick(ops){
    const authority=plan(carrier,source).find(step=>step.role===trigger.runtimeRole);
    if(!authority)continue;
    ops.store.update('agenttrigger',item.id,tenant.id,item.version,{status:'triggered'});
-   jobRecord(ops,carrier,source,'orchestration',{plan:[authority],source:'authorized-queued-workflow-event',model:null,registryVersion:'1',triggerKey:item.key,handoff:item.handoff},'agenttrigger:promote');
+   jobRecord(ops,carrier,source,'orchestration',{plan:[authority],source:'authorized-queued-workflow-event',model:null,registryVersion:'1',triggerKey:item.key,handoff:{...item.handoff,outcome:'queued_promoted'}},'agenttrigger:promote');
    created++;
   }
   const load=ops.store.list('load',tenant.id).at(-1);
@@ -325,9 +329,10 @@ export function runAgentTriggerTick(ops){
     ops.store.transaction(()=>{
      const authority=plan(actor,source).find(step=>step.role===trigger.runtimeRole);
      if(!authority)return;
-     const active=ops.store.list('orchestration',tenant.id).some(job=>job.loadId===source.id&&!terminal.includes(job.status));
+      const active=ops.store.list('orchestration',tenant.id).some(job=>job.loadId===source.id&&!terminal.includes(job.status));
      const now=ops.now().toISOString();
-    const queued=ops.store.insert('agenttrigger',tenant.id,{key,agent:trigger.agent,trigger:event.trigger,runtimeRole:trigger.runtimeRole,eventKind:event.kind,eventId:event.id,loadId:source.id,createdAt:now,status:active?'queued':'triggered',handoff:{from:'workflow-event',to:trigger.agent,correlationId:key}});
+    const handoff={contract:'AgentTriggerEventV1',from:'workflow-event',to:trigger.agent,correlationId:key,agent:trigger.agent,trigger:event.trigger,eventKind:event.kind,eventId:event.id,loadId:source.id};
+    const queued=ops.store.insert('agenttrigger',tenant.id,{key,agent:trigger.agent,trigger:event.trigger,runtimeRole:trigger.runtimeRole,eventKind:event.kind,eventId:event.id,loadId:source.id,createdAt:now,status:active?'queued':'triggered',handoff});
     if(active)return;
     queued.status='triggered';
     ops.store.update('agenttrigger',queued.id,tenant.id,queued.version,{status:'triggered'});
@@ -410,7 +415,7 @@ export function runtimeState(ops,actor,visibleLoads){
  return {orchestrations,connectorjobs,runtimeTools:can(actor,'governance:manage',safeScope(actor))?governedTools:[],
   agents,
    agentKnowledge:actor.role==='carrier'?ops.store.list('agentknowledge',actor.tenantId).filter(item=>loads.has(item.loadId)):[],
-  agentTriggers:ops.store.list('agenttrigger',actor.tenantId).filter(item=>loads.has(item.loadId)).map(item=>({key:item.key,agent:item.agent,trigger:item.trigger,runtimeRole:item.runtimeRole,eventKind:item.eventKind,eventId:item.eventId,loadId:item.loadId,createdAt:item.createdAt,status:item.status})),
+  agentTriggers:ops.store.list('agenttrigger',actor.tenantId).filter(item=>loads.has(item.loadId)).map(item=>({key:item.key,agent:item.agent,trigger:item.trigger,runtimeRole:item.runtimeRole,eventKind:item.eventKind,eventId:item.eventId,loadId:item.loadId,createdAt:item.createdAt,status:item.status,handoff:item.handoff??null})),
   agentdecisions:ops.store.list('agentdecision',actor.tenantId).filter(d=>orchestrationIds.has(d.jobId)&&agentRegistry[d.role]?.permissions.every(p=>can(actor,p,loads.get(d.loadId)))),
   connectorresults:ops.store.list('connectorresult',actor.tenantId).filter(r=>connectorIds.has(r.jobId)&&(!r.snapshot?.invoiceId||can(actor,'billing:manage',loads.get(r.loadId)))),
   governancepolicies:can(actor,'governance:manage',safeScope(actor))?ops.store.list('governancepolicy',actor.tenantId):[],
