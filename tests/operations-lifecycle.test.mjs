@@ -126,6 +126,17 @@ test('feedback and improvement records require persisted delivery and separation
  assert.throws(()=>f.command(f.dispatcher,'improvement:approve',improvement,{decision:'approved',reason:'Self approval'}),{code:'FORBIDDEN'});
  const approved=f.command(f.manager,'improvement:approve',improvement,{decision:'approved',reason:'Independent carrier approval'});
  assert.equal(approved.status,'approved');
+  const initiationPayload={
+  reference:'NEXT-'+approved.id.slice(0,8),
+  customer:'Illustrative improvement customer',customerId:null,dispatcherId:load.dispatcherId,
+  commodity:'Improved synthetic cargo',weightLb:1000,
+  stops:load.stops.map(stop=>({type:stop.type,location:stop.location,at:new Date(Date.parse(stop.at)+7*86400000).toISOString()})),
+  rateCents:10000,charges:[],factored:false,factorName:null
+  };
+  const initiated=f.command(f.manager,'improvement:initiate',approved,initiationPayload);
+ assert.equal(initiated.newLoadId,initiated.load.id);
+ assert.equal(f.store.get('improvement',approved.id,f.manager.tenantId).initiatedLoadId,initiated.newLoadId);
+  assert.throws(()=>f.command(f.manager,'improvement:initiate',initiated.improvement,initiationPayload),{code:'IMPROVEMENT_STATE'});
  const projection=lifecycleProjection(f.ops,f.manager,[load])[0];
  assert.equal(projection.stages.find(stage=>stage.id==='feedback').status,'completed');
  assert.equal(projection.stages.find(stage=>stage.id==='improve').status,'completed');

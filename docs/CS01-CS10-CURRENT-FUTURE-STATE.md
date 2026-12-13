@@ -8,7 +8,7 @@ Scope: source-level reconciliation only. No hosted deployment, account mutation,
 | Area | Evidence | Classification | Decision |
 |---|---|---|---|
 | Main | Local `main` at `47d06c5201a1b30c78f65d37fcd79e36b6282d88` | Consolidated baseline | Retain as baseline |
-| Platform UI branch | `ui-opt-001-010` at `47d06c5`, with uncommitted UI changes | Isolated implementation branch | NO-GO until tests and exact-SHA recertification |
+| Platform UI branch | `ui-opt-001-010` at `651932e` (latest verified checkpoint before follow-up) | Isolated implementation branch | NO-GO until exact-SHA recertification |
 | IAM PR 26 | Remote PR ref `origin/pr/26` is `2e5d85766b333078cde9697002f54894e886139b` | Open/draft | Do not merge or deploy |
 | IAM candidate | `4b7f31b976dbe644c82702af082eaa314f89ec6c` is not an object in the local repository | Exact object unavailable | Preserve only by approved external release evidence |
 | PR 25 | Recovery lab branch is open/draft | Unmerged | Separate release workstream |
@@ -24,7 +24,7 @@ Scope: source-level reconciliation only. No hosted deployment, account mutation,
 | CS02 IAM closure | `server/operations-auth-runtime.mjs`, auth and IAM tests | BLOCKED | Approved candidate exact-SHA + human hosted acceptance |
 | CS03 Platform Admin shell | `apps/operations/admin.html`, `admin.js`, shared `ops.css` | IMPLEMENTED_UNVERIFIED | Independent manual accessibility and visual acceptance |
 | CS04 Enterprise Setup | `server/operations-admin.mjs`, `domain/enterprise-admin.mjs`, admin tests | PARTIAL | Object, field, relationship and list-view persistence exists; broader field/UI and export contracts remain |
-| CS05 seven-stage lifecycle | `domain/operations-lifecycle.mjs`, automation and workflow tests | IMPLEMENTED_UNVERIFIED | All seven stage projections and Feedback/Improve persistence exist; hosted/persona acceptance remains open |
+| CS05 seven-stage lifecycle | `domain/operations-lifecycle.mjs`, automation and workflow tests | IMPLEMENTED_UNVERIFIED | All seven stage projections and Feedback/Improve persistence exist; approved improvement-to-load initiation added; hosted/persona acceptance remains open |
 | CS06 agents | `domain/operations-runtime.mjs`, runtime and browser tests | IMPLEMENTED_UNVERIFIED | MAX/PULSE/CLARA/GUARDIAN/FINN/SAGE/ATLAS map to existing runtime roles; live model and action execution remain blocked |
 | CS07 operational completeness | Operations domain, browser and offline replay tests | PARTIAL | Complete functional matrix against approved MVP |
 | CS08 hosted/security/recovery | Hosted and recovery evidence tooling | BLOCKED | Authorized environment evidence |
@@ -75,7 +75,7 @@ The repository contains operational review, approval and execution domains, but 
 - Cross-browser keyboard: skip-link and main-target assertions pass in Chromium and WebKit.
 - CS04 Object Manager foundation: tenant-scoped object, field, relationship and list-view metadata CRUD is implemented in `server/operations-admin.mjs` and covered by focused administration tests.
 - CS05/CS06 projections: `lifecycleProjection` and `agentIdentityRegistry` expose existing persisted state only; no autonomous action or invented transition is added.
-- Latest local regression: 782/782 unit tests; Chromium administration 8/8; source/syntax pass. Full cross-browser rerun after this commit is required for consolidated browser counts.
+- Latest exact checkpoint: `651932e5d7894c876a8de1d37f8764ccfc5434e2`; 782/782 unit tests; Chromium administration 8/8; source/syntax pass. Approved improvement-to-load initiation is implemented under the follow-up exact-SHA rerun.
 - Manual accessibility acceptance: not completed.
 - Before/after screenshots: Playwright matrix artifacts are in `dist/browser-results/`; they are not release evidence until independently reviewed.
 - Hosted UAT: not modified or deployed.
