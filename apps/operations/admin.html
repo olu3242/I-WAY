@@ -1,1 +1,63 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>I-way · Company Administration</title><link rel="stylesheet" href="/assets/ops.css"><script src="/assets/admin.js" defer></script></head><body><a class="skip" href="#main">Skip to administration</a><div class="workspace"><aside class="sidebar"><a class="logo-chip" href="/app"><img src="/assets/i-way-logo.svg" alt="I-way" width="140"></a><nav aria-label="Administration"><a href="/app">Operations</a><p>Company administration</p></nav></aside><div class="content"><header class="topbar">I-way · Company Administration <span class="local-label">LOCAL WORKSPACE</span></header><main id="main"><h1>Company settings</h1><p id="notice" role="status" aria-live="polite">Loading settings…</p><form id="settings" class="card" hidden><div class="grid"><label>Legal name <input name="legalName" required maxlength="200"></label><label>Display name <input name="displayName" maxlength="200"></label><label>Time zone <input name="timeZone" required></label><label>Currency <input name="currency" required pattern="[A-Z]{3}" maxlength="3"></label><label>DOT number <input name="dotNumber" pattern="[0-9]{1,12}"></label></div><button class="primary" type="submit">Save company settings</button></form><h2>Administration configuration</h2><label for="kind">Configuration type</label><select id="kind"><option value="permission-set">Permission sets</option><option value="field-security">Field security</option><option value="validation-rule">Validation rules</option><option value="related-tab">Related tabs</option><option value="page-layout">Page layouts</option><option value="business-unit">Business units</option><option value="location">Locations</option></select><div id="items" aria-live="polite"></div><h3>Create or update configuration</h3><form id="editor" class="card"><label>Record identifier <input id="record-id" required pattern="[a-zA-Z0-9][a-zA-Z0-9_-]*"></label><label>Expected version <input id="version" type="number" min="0" value="0" required></label><label>Configuration JSON <textarea id="data" rows="8" required></textarea></label><button type="submit">Save configuration</button><button id="delete" type="button">Delete configuration</button></form><h2>Recent administration audit</h2><div id="audit"></div></main><footer>Changes are tenant-scoped · Local runtime only · Hosted not certified</footer></div></div></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>I-way · Platform Administration</title>
+  <link rel="stylesheet" href="/assets/ops.css">
+  <script src="/assets/admin.js" defer></script>
+</head>
+<body class="admin-page">
+  <a class="skip" href="#main">Skip to administration</a>
+  <div class="admin-shell">
+    <aside class="admin-sidebar" id="admin-sidebar" aria-label="Platform administration navigation">
+      <a class="admin-brand" href="/app" aria-label="I-way operations"><img src="/assets/i-way-logo.svg" alt="I-way" width="132"></a>
+      <nav class="admin-nav" aria-label="Administration">
+        <p class="admin-nav-heading">Administration</p>
+        <button type="button" data-view="overview" aria-current="page">Overview</button>
+        <button type="button" data-view="company">Company settings</button>
+        <button type="button" data-view="configuration">Configuration</button>
+        <button type="button" data-view="audit">Audit history</button>
+        <p class="admin-nav-heading">Workspace</p>
+        <a href="/app">Operations</a>
+      </nav>
+      <div class="admin-sidebar-footer">
+        <p id="admin-identity">Loading identity…</p>
+      </div>
+    </aside>
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <button class="admin-menu" id="admin-menu" type="button" aria-controls="admin-sidebar" aria-expanded="false">Menu</button>
+        <nav class="admin-breadcrumb" aria-label="Breadcrumb"><a href="/app">Operations</a><span aria-hidden="true">/</span><span>Platform Administration</span></nav>
+        <label class="admin-find" for="quick-find"><span>Quick Find</span><input id="quick-find" type="search" autocomplete="off" placeholder="Search administration"></label>
+        <a class="admin-signout" href="/login" id="admin-signout">Sign out</a>
+      </header>
+      <main id="main" tabindex="-1">
+        <div id="notice" class="admin-notice" role="status" aria-live="polite" aria-atomic="true" tabindex="-1">Loading administration…</div>
+        <div id="admin-view"></div>
+      </main>
+    </div>
+  </div>
+  <dialog id="record-dialog" class="admin-dialog" aria-labelledby="record-dialog-title">
+    <form id="editor" method="dialog">
+      <header class="admin-dialog-header">
+        <div><p class="admin-eyebrow">Configuration record</p><h2 id="record-dialog-title">Create or update configuration</h2></div>
+        <button type="button" id="record-dialog-close" class="admin-icon-button" aria-label="Close dialog">Close</button>
+      </header>
+      <div class="admin-dialog-body">
+        <div class="admin-form-grid">
+          <label for="record-id">Record identifier<input id="record-id" required pattern="[a-zA-Z0-9][a-zA-Z0-9_-]*"></label>
+          <label for="version">Expected version<input id="version" type="number" min="0" value="0" required></label>
+        </div>
+        <label for="data">Configuration JSON<textarea id="data" rows="10" required></textarea></label>
+      </div>
+      <footer class="admin-dialog-actions">
+        <button type="button" id="delete" class="admin-button admin-button-danger">Delete</button>
+        <span class="admin-spacer"></span>
+        <button type="button" id="record-dialog-cancel" class="admin-button">Cancel</button>
+        <button type="submit" class="admin-button admin-button-primary">Save</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>
