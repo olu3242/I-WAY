@@ -7,7 +7,8 @@ const dialog=document.querySelector('#record-dialog');
 let csrf='',settingsVersion=0,settings={},audit=[],items=[],currentView='overview',activeKind='permission-set';
 const kinds=[
  ['permission-set','Permission sets'],['field-security','Field security'],['validation-rule','Validation rules'],
- ['related-tab','Related tabs'],['page-layout','Page layouts'],['business-unit','Business units'],['location','Locations']
+ ['related-tab','Related tabs'],['page-layout','Page layouts'],['business-unit','Business units'],['location','Locations'],
+ ['object','Objects'],['field','Fields'],['relationship','Relationships'],['list-view','List views']
 ];
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const human=value=>String(value??'').replaceAll('_',' ').replaceAll(':',' · ');

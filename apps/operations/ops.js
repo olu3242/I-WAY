@@ -16,7 +16,7 @@ async function request(path,options={}){
  try{
   response=await fetch(path,{...options,headers:{'Content-Type':'application/json','X-CSRF-Token':state?.csrf??'',...options.headers}});
  }catch(error){
-  throw new Error('Failed to fetch. Network request failed.');
+   throw new Error('Failed to fetch: lost response. Network request failed.');
  }
  const data=await response.json();if(response.status===401){location.assign('/login');throw new Error('Sign in required.');}if(!response.ok)throw new Error(data.error??'Request failed.');return data;
 }

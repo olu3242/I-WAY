@@ -37,3 +37,16 @@ test('admin rejects malformed metadata and arbitrary validation operators',()=>{
  assert.equal(admin.upsert(actors.owner,'permission-set','set',{name:'set',grants:'*',denials:[]},0).code,'INVALID_INPUT');
  assert.equal(admin.upsert(actors.owner,'related-tab','tab',{name:'tab',unknown:'x'},0).code,'INVALID_INPUT');
 });
+
+test('Object Manager metadata persists by tenant and rejects malformed definitions',()=>{
+ const {admin,actors}=setup();
+ assert.equal(admin.upsert(actors.owner,'object','load',{name:'load',label:'Load',pluralLabel:'Loads',active:true},0).ok,true);
+ assert.equal(admin.upsert(actors.owner,'field','loadCustomer',{name:'loadCustomer',object:'load',label:'Customer',fieldType:'uuid',required:false,defaultValue:null,active:true},0).ok,true);
+ assert.equal(admin.upsert(actors.owner,'relationship','loadCustomerRel',{name:'loadCustomerRel',object:'load',relatedObject:'customer',relationshipType:'lookup',required:false,active:true},0).ok,true);
+ assert.equal(admin.upsert(actors.owner,'list-view','openLoads',{name:'openLoads',object:'load',columns:['name','status'],filters:{status:'open'},sortField:'name',sortDirection:'asc',shared:true},0).ok,true);
+ assert.equal(admin.list(actors.owner,'object').items.length,1);
+ assert.equal(admin.list(actors.other,'object').items.length,0);
+ assert.equal(admin.upsert(actors.owner,'object','bad',{name:'bad',label:'Bad',pluralLabel:'Bads',active:'yes'},0).code,'INVALID_INPUT');
+ assert.equal(admin.upsert(actors.owner,'field','badField',{name:'badField',object:'load',label:'Bad',fieldType:'javascript',required:false,active:true},0).code,'INVALID_INPUT');
+ assert.equal(admin.upsert(actors.owner,'list-view','badView',{name:'badView',object:'load',columns:[],filters:{},sortField:'name',sortDirection:'sideways',shared:true},0).code,'INVALID_INPUT');
+});

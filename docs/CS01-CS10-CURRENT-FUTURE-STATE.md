@@ -22,8 +22,8 @@ Scope: source-level reconciliation only. No hosted deployment, account mutation,
 |---|---|---|---|
 | CS01 repository reconciliation | Branch inventory, PR list and remote refs recorded above | IMPLEMENTED_UNVERIFIED | Reconcile PR dependencies and candidate exact SHA |
 | CS02 IAM closure | `server/operations-auth-runtime.mjs`, auth and IAM tests | BLOCKED | Approved candidate exact-SHA + human hosted acceptance |
-| CS03 Platform Admin shell | `apps/operations/admin.html`, `admin.js`, shared `ops.css` | IN_PROGRESS | Browser, visual, overflow and accessibility results |
-| CS04 Enterprise Setup | `domain/operations-admin.mjs`, administration API and local tests | PARTIAL | Object/field/relationship/list-view implementation trace |
+| CS03 Platform Admin shell | `apps/operations/admin.html`, `admin.js`, shared `ops.css` | IMPLEMENTED_UNVERIFIED | Independent manual accessibility and visual acceptance |
+| CS04 Enterprise Setup | `server/operations-admin.mjs`, `domain/enterprise-admin.mjs`, admin tests | PARTIAL | Object, field, relationship and list-view persistence exists; broader field/UI and export contracts remain |
 | CS05 seven-stage lifecycle | Operations lifecycle domain and workflow tests | PARTIAL | Source trace for all seven stages and persona handoffs |
 | CS06 agents | `domain/operations-intelligence.mjs` and deterministic runtime tests | PARTIAL | Agent-name-to-runtime ownership and evidence trace |
 | CS07 operational completeness | Operations domain, browser and offline replay tests | PARTIAL | Complete functional matrix against approved MVP |
@@ -55,7 +55,7 @@ The repository contains operational review, approval and execution domains, but 
 
 | Candidate | Decision | Reason |
 |---|---|---|
-| Current dirty UI branch | NO-GO | Tests and screenshots incomplete |
+| UI branch `ui-opt-001-010` | NO-GO | Local browser evidence complete; exact release SHA and manual acceptance pending |
 | PR 26 IAM source | NO-GO | Draft, unmerged, candidate exact-SHA approval missing |
 | Hosted UAT | NO-GO | No approved deployment or independent persona acceptance |
 | Pilot | NO-GO | Hosted, accessibility and repository gates incomplete |
@@ -68,11 +68,12 @@ The repository contains operational review, approval and execution domains, but 
 - Chromium: responsive, long-content, 200% text/400% reflow and authorization reruns pass. One full-suite Chromium run also reported a trace-artifact cleanup ENOENT after the authorization assertion; the isolated rerun passed.
 - WebKit: all 7 administration browser tests pass.
 - Source check: passes.
-- Repository unit suite: 779/779 pass. The provider-fixture mismatch was corrected at `tests/operations-provider.test.mjs:59`; the exception case now expects the authoritative `human_exception_review_required` label.
+- Repository unit suite: 780/780 pass. The provider-fixture mismatch was corrected at `tests/operations-provider.test.mjs:59`; the exception case now expects the authoritative `human_exception_review_required` label.
 - Chromium browser suite: 21/21 pass.
 - WebKit browser suite: 21/21 pass.
 - Cross-browser network recovery: normalized fetch failure text in `apps/operations/ops.js`; no authorization or backend behavior changed.
 - Cross-browser keyboard: skip-link and main-target assertions pass in Chromium and WebKit.
+- CS04 Object Manager foundation: tenant-scoped object, field, relationship and list-view metadata CRUD is implemented in `server/operations-admin.mjs` and covered by focused administration tests.
 - Manual accessibility acceptance: not completed.
 - Before/after screenshots: Playwright matrix artifacts are in `dist/browser-results/`; they are not release evidence until independently reviewed.
 - Hosted UAT: not modified or deployed.
