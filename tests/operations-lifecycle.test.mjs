@@ -110,3 +110,23 @@ test('seven-stage and agent projections expose only persisted evidence',async t=
  assert.ok(runtime.agents.every(agent=>agent.permissions.length>=1&&agent.tool));
  assert.equal(runtime.runtimeDisclosure.includes('No autonomous dispatch'),true);
 });
+
+test('feedback and improvement records require persisted delivery and separation',async t=>{
+ const f=await setup(t),created=f.command(f.dispatcher,'load:validate',f.createLoad());
+ let load=f.command(f.dispatcher,'load:assign',created,{driverId:f.driver.id,vehicleId:f.vehicle.id,reason:'Synthetic dispatch'});
+ load=f.command(f.driver,'load:accept',load);
+ load=f.command(f.driver,'load:pickup',load,{stopId:load.stops[0].id});
+ load=f.command(f.driver,'load:transit',load);
+ load=f.command(f.driver,'load:deliver',load,{stopId:load.stops.at(-1).id,proofReference:'ILL-POD'});
+ const feedback=f.command(f.driver,'feedback:submit',load,{rating:5,comments:'Synthetic delivered feedback'});
+ assert.equal(feedback.status,'submitted');
+ assert.throws(()=>f.command(f.driver,'feedback:submit',load,{rating:4,comments:'Duplicate'}),{code:'FEEDBACK_DUPLICATE'});
+ const improvement=f.command(f.dispatcher,'improvement:propose',load,{loadId:load.id,title:'Reduce missed pickup',rationale:'Synthetic observed handoff gap'});
+ assert.equal(improvement.status,'pending');
+ assert.throws(()=>f.command(f.dispatcher,'improvement:approve',improvement,{decision:'approved',reason:'Self approval'}),{code:'FORBIDDEN'});
+ const approved=f.command(f.manager,'improvement:approve',improvement,{decision:'approved',reason:'Independent carrier approval'});
+ assert.equal(approved.status,'approved');
+ const projection=lifecycleProjection(f.ops,f.manager,[load])[0];
+ assert.equal(projection.stages.find(stage=>stage.id==='feedback').status,'completed');
+ assert.equal(projection.stages.find(stage=>stage.id==='improve').status,'completed');
+});

@@ -134,11 +134,13 @@ function actionsView(){
  const approvals=(operationsState.approvals||[]).filter(item=>item.status==='pending');
  const exceptions=(operationsState.exceptions||[]).filter(item=>item.status==='open');
  const workflows=(operationsState.workflows||[]).filter(item=>['pending','waiting_approval','retry','failed'].includes(item.status));
+ const improvements=(operationsState.improvements||[]).filter(item=>item.status==='pending');
  const agentItems=(operationsState.agentDecisions||operationsState.agentdecisions||[]).slice(-20);
  const rows=[
   ...approvals.map(item=>({title:'Approval request',detail:'Load '+esc(item.loadId),status:'Pending',key:item.id})),
   ...exceptions.map(item=>({title:'Operational exception',detail:human(item.type)+' · '+esc(item.reason||''),status:'Open',key:item.id})),
   ...workflows.map(item=>({title:'Workflow '+human(item.checkpoint||item.status),detail:'Load '+esc(item.loadId||''),status:human(item.status),key:item.id})),
+  ...improvements.map(item=>({title:'Improvement proposal',detail:esc(item.title||''),status:'Pending approval',key:item.id})),
   ...agentItems.map(item=>({title:'Agent decision '+esc(item.role||''),detail:esc(item.explanation||item.tool||''),status:'Advisory',key:item.id}))
  ];
  return recordHeader('Action center','Consolidated authorized approvals, exceptions, workflow holds and agent recommendations.')+

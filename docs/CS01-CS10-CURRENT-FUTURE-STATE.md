@@ -24,7 +24,7 @@ Scope: source-level reconciliation only. No hosted deployment, account mutation,
 | CS02 IAM closure | `server/operations-auth-runtime.mjs`, auth and IAM tests | BLOCKED | Approved candidate exact-SHA + human hosted acceptance |
 | CS03 Platform Admin shell | `apps/operations/admin.html`, `admin.js`, shared `ops.css` | IMPLEMENTED_UNVERIFIED | Independent manual accessibility and visual acceptance |
 | CS04 Enterprise Setup | `server/operations-admin.mjs`, `domain/enterprise-admin.mjs`, admin tests | PARTIAL | Object, field, relationship and list-view persistence exists; broader field/UI and export contracts remain |
-| CS05 seven-stage lifecycle | `domain/operations-lifecycle.mjs`, automation and workflow tests | PARTIAL | Persisted projection for seven stages exists; Feedback/Improve persistence remains incomplete |
+| CS05 seven-stage lifecycle | `domain/operations-lifecycle.mjs`, automation and workflow tests | IMPLEMENTED_UNVERIFIED | All seven stage projections and Feedback/Improve persistence exist; hosted/persona acceptance remains open |
 | CS06 agents | `domain/operations-runtime.mjs`, runtime and browser tests | IMPLEMENTED_UNVERIFIED | MAX/PULSE/CLARA/GUARDIAN/FINN/SAGE/ATLAS map to existing runtime roles; live model and action execution remain blocked |
 | CS07 operational completeness | Operations domain, browser and offline replay tests | PARTIAL | Complete functional matrix against approved MVP |
 | CS08 hosted/security/recovery | Hosted and recovery evidence tooling | BLOCKED | Authorized environment evidence |
@@ -75,7 +75,7 @@ The repository contains operational review, approval and execution domains, but 
 - Cross-browser keyboard: skip-link and main-target assertions pass in Chromium and WebKit.
 - CS04 Object Manager foundation: tenant-scoped object, field, relationship and list-view metadata CRUD is implemented in `server/operations-admin.mjs` and covered by focused administration tests.
 - CS05/CS06 projections: `lifecycleProjection` and `agentIdentityRegistry` expose existing persisted state only; no autonomous action or invented transition is added.
-- Latest local regression: 781/781 unit tests; Chromium 22/22; WebKit 22/22; source/syntax pass.
+- Latest local regression: 782/782 unit tests; Chromium administration 8/8; source/syntax pass. Full cross-browser rerun after this commit is required for consolidated browser counts.
 - Manual accessibility acceptance: not completed.
 - Before/after screenshots: Playwright matrix artifacts are in `dist/browser-results/`; they are not release evidence until independently reviewed.
 - Hosted UAT: not modified or deployed.
