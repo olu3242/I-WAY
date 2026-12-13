@@ -75,7 +75,7 @@ The repository contains operational review, approval and execution domains, but 
 - Cross-browser keyboard: skip-link and main-target assertions pass in Chromium and WebKit.
 - CS04 Object Manager foundation: tenant-scoped object, field, relationship and list-view metadata CRUD is implemented in `server/operations-admin.mjs` and covered by focused administration tests.
 - CS05/CS06 projections: `lifecycleProjection` and `agentIdentityRegistry` expose existing persisted state only; no autonomous action or invented transition is added.
-- Latest exact checkpoint: `651932e5d7894c876a8de1d37f8764ccfc5434e2`; 782/782 unit tests; Chromium administration 8/8; source/syntax pass. Approved improvement-to-load initiation is implemented under the follow-up exact-SHA rerun.
+- Latest exact SHA: `8d87452`; 782/782 unit tests; Chromium 22/22; WebKit 22/22; source/syntax pass. Approved improvement-to-load initiation is included.
 - Manual accessibility acceptance: not completed.
 - Before/after screenshots: Playwright matrix artifacts are in `dist/browser-results/`; they are not release evidence until independently reviewed.
 - Hosted UAT: not modified or deployed.
