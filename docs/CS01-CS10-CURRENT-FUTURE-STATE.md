@@ -45,11 +45,11 @@ Scope: source-level reconciliation only. No hosted deployment, account mutation,
 
 ## Agentic runtime classification
 
-Local source has bounded deterministic intelligence and AI-policy services, but exact runtime names MAX, PULSE, CLARA, GUARDIAN, FINN, SAGE and ATLAS are not present in the authoritative local implementation search. They are therefore UNVERIFIED, not approved for UI exposure. No duplicate engine or authority expansion is included.
+Local source maps MAX, PULSE, CLARA, GUARDIAN, FINN, SAGE and ATLAS to bounded deterministic runtime roles, with persisted trigger records and advisory jobs. Live model execution and consequential agent actions remain blocked.
 
 ## Workflow lifecycle classification
 
-The repository contains operational review, approval and execution domains, but a source-level seven-stage Initiate → Review → Approve → Execute → Close → Feedback → Improve visualization is not yet confirmed as one canonical persisted lifecycle. UI exposure remains blocked until the state machine and persona owners are traced without invented transitions.
+The repository contains an Implemented-Unverified seven-stage lifecycle projection plus persisted Feedback, Improve and improvement-initiation records. Hosted persona acceptance remains open.
 
 ## Release decisions
 
@@ -75,7 +75,7 @@ The repository contains operational review, approval and execution domains, but 
 - Cross-browser keyboard: skip-link and main-target assertions pass in Chromium and WebKit.
 - CS04 Object Manager foundation: tenant-scoped object, field, relationship and list-view metadata CRUD is implemented in `server/operations-admin.mjs` and covered by focused administration tests.
 - CS05/CS06 projections: `lifecycleProjection` and `agentIdentityRegistry` expose existing persisted state only; no autonomous action or invented transition is added.
-- Latest exact SHA: `8d87452`; 782/782 unit tests; Chromium 22/22; WebKit 22/22; source/syntax pass. Approved improvement-to-load initiation is included.
+- Trigger follow-up: agent trigger registry and deduplicated advisory job creation; 783/783 unit tests, Chromium 22/22, WebKit 22/22 and source/syntax pass before the evidence commit.
 - Manual accessibility acceptance: not completed.
 - Before/after screenshots: Playwright matrix artifacts are in `dist/browser-results/`; they are not release evidence until independently reviewed.
 - Hosted UAT: not modified or deployed.

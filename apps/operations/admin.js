@@ -124,10 +124,12 @@ function workflowView(){
 }
 function agentsView(){
  const agents=operationsState.agents||[];
+ const triggers=operationsState.agentTriggers||[];
  return recordHeader('Agent activity','Actual runtime identities mapped to existing governed capabilities.')+
  '<section class="admin-grid-equal">'+agents.map(agent=>'<article class="admin-panel"><div class="admin-panel-header"><h2>'+esc(agent.name)+'</h2>'+status('Runtime mapped')+'</div>'+
  '<dl class="admin-details">'+detail('Runtime role',agent.runtimeRole)+detail('Scope',agent.scope)+detail('Tool',agent.tool)+detail('Active jobs',agent.activeJobs)+detail('Persisted decisions',agent.decisions)+'</dl>'+
  '<p class="muted small">No autonomous action is permitted from this view.</p></article>').join('')+'</section>'+
+ '<section class="admin-panel"><h2>Persisted triggers</h2>'+ (triggers.length?'<ul class="admin-list">'+triggers.map(trigger=>'<li><strong>'+esc(trigger.agent)+' · '+esc(human(trigger.trigger))+'</strong><br><span class="muted">'+esc(trigger.eventKind)+' · '+esc(trigger.eventId)+' · '+esc(human(trigger.status))+'</span></li>').join('')+'</ul>':'<p class="admin-empty">No authorized workflow triggers have fired.</p>')+'</section>'+
  (!agents.length?'<p class="admin-empty">No authorized runtime agent evidence is visible.</p>':'');
 }
 function actionsView(){

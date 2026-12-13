@@ -6,7 +6,7 @@ import {fixture} from './helpers/operations-fixture.mjs';
 import {OperationsStore} from '../server/operations-store.mjs';
 import {Operations} from '../domain/operations.mjs';
 import {createAutomation} from '../domain/operations-automation.mjs';
-import {createRuntimeExtensions,agentRegistry,governedTools,claimJob,completeJob,executeAdvisory,runRuntimeTick,runtimeState,runtimeIntegritySQL} from '../domain/operations-runtime.mjs';
+import {createRuntimeExtensions,agentRegistry,governedTools,agentTriggerRegistry,claimJob,completeJob,executeAdvisory,runRuntimeTick,runAgentTriggerTick,runtimeState,runtimeIntegritySQL} from '../domain/operations-runtime.mjs';
 import {localConnectorAdapters,invokeConnector} from '../domain/operations-connectors.mjs';
 
 const extensions=()=>({...createAutomation(),...createRuntimeExtensions()});
@@ -251,4 +251,27 @@ test('revoked load visibility prevents connector execution even when connector r
  principalPatch(f,f.dispatcher,{permissions:f.dispatcher.permissions.filter(p=>p!=='load:view')});
  assert.equal(claim(f,job),null);assert.equal(fresh(f,'connectorjob',job.id).status,'blocked');
  assert.equal(fresh(f,'connectorjob',job.id).lastError,'AUTHORITY_CHANGED');
+});
+
+test('workflow event trigger registry creates deduplicated advisory jobs',async t=>{
+ const f=await setup(t);
+ let load=f.assign();
+ load=f.command(f.driver,'load:accept',load);
+ load=f.command(f.driver,'load:pickup',load,{stopId:load.stops[0].id});
+ load=f.command(f.driver,'load:transit',load);
+ const tracking=f.command(f.driver,'tracking:record',load,{
+  location:'Illustrative staging',
+  note:'Synthetic route update',
+  occurredAt:'2026-11-02T14:00:00.000Z',
+  externalId:'ILL-TRIGGER'
+ });
+ assert.equal(tracking.loadId,load.id);
+ assert.equal(Object.keys(agentTriggerRegistry).length,8);
+ const first=runAgentTriggerTick(f.ops);
+ const second=runAgentTriggerTick(f.ops);
+ assert.ok(first>=1);assert.equal(second,0);
+ const triggers=f.store.list('agenttrigger',f.manager.tenantId);
+ assert.equal(triggers.length,1);
+ assert.ok(triggers.every(trigger=>['MAX','ATLAS','PULSE','CLARA','GUARDIAN','FINN','SAGE'].includes(trigger.agent)));
+ assert.ok(f.store.list('orchestration',f.manager.tenantId).length>=1);
 });
