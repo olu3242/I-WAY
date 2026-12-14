@@ -1,3 +1,4 @@
+import {requireCybergentsGrant,persistCybergentsReceipt} from '../server/operations-cybergents.mjs';
 import {validateConfiguredRecord} from './operations-admin-validation.mjs';
 import {authorizeConfigured,projectConfiguredFields} from './operations-admin-policy.mjs';
 import {lifecycleState} from './operations-lifecycle.mjs';
@@ -108,6 +109,7 @@ export class Operations{
   }
  }
  perform(actor,c){
+  const securityAttempt=requireCybergentsGrant(this.store,actor,c);
   const p=c.payload??{},scope={tenantId:actor.tenantId,fleetId:actor.fleetId};
   if(c.action==='customer:create'){
    fields(p,['name']);this.guard(actor,'customer:manage',scope);return this.create(actor,'customer',{name:text(p.name),active:true},c.action);
@@ -204,6 +206,7 @@ export class Operations{
    if(c.action==='load:transit'){fields(p,[]);requireValue(!this.store.list('exception',actor.tenantId).some(e=>e.loadId===load.id&&e.status==='open'),'EXCEPTION','Resolve open exceptions before starting transit.',409);requireValue(load.status==='picked_up','TRANSITION','Pickup must be completed first.',409);patch.status='in_transit';}
    if(c.action==='load:void'){fields(p,['reason']);requireValue(['draft','validated','assigned','accepted'].includes(load.status),'TRANSITION','Started or completed loads cannot be voided.',409);reason=text(p.reason,300);patch.status='void';}
    const updated=this.change(actor,load,patch,c.action,reason);
+   persistCybergentsReceipt(this.store,actor,c,securityAttempt,updated);
    const shipment=this.store.list('shipment',actor.tenantId).find(s=>s.loadId===load.id);
    this.change(actor,shipment,{status:updated.status,stops:updated.stops,driverId:updated.driverId,fleetId:updated.fleetId},'shipment:transition',reason);
    if(['delivered','void'].includes(updated.status))for(const a of this.store.list('assignment',actor.tenantId).filter(a=>a.loadId===load.id&&a.status==='active'))this.change(actor,a,{status:'ended',endedAt:this.now().toISOString()},'assignment:end');

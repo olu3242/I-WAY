@@ -11,7 +11,7 @@ import {authenticate,session,logout} from './operations-auth.mjs';
 import {readDocument} from '../domain/operations-documents.mjs';
 import {OpsError,fields} from '../domain/operations-errors.mjs';
 const assets=new Map([['/login','login.html'],['/app','index.html'],['/portal','index.html'],['/assets/ops.css','ops.css'],['/assets/ops.js','ops.js'],['/assets/extended.js','extended.js'],['/assets/intelligence.js','intelligence.js'],['/assets/login.js','login.js'],['/admin','admin.html'],['/assets/admin.js','admin.js'],['/assets/i-way-logo.svg','i-way-logo.svg']]);
-export function makeOperationsApp({store,operations,logSink=()=>{},identityVerifier,invitationTransport}){
+export function makeOperationsApp({store,operations,logSink=()=>{},identityVerifier,invitationTransport,cybergents}){
  const loginAttempts=new Map(),enrollmentAttempts=new Map();
  const invitations=createInvitationService(store,{verifier:identityVerifier,transport:invitationTransport});
  const admin=createOperationsAdmin(store);
@@ -69,7 +69,10 @@ export function makeOperationsApp({store,operations,logSink=()=>{},identityVerif
     if(path==='/api/ops/admin/settings'){const input=await readBody();fields(input,['settings','expectedVersion']);return sendAdmin(admin.updateSettings(auth.actor,input.settings,input.expectedVersion));}
     if(path==='/api/ops/admin/items'){const input=await readBody();fields(input,['kind','id','data','expectedVersion']);return sendAdmin(admin.upsert(auth.actor,input.kind,input.id,input.data,input.expectedVersion));}
     if(path==='/api/ops/admin/delete'){const input=await readBody();fields(input,['kind','id','expectedVersion']);return sendAdmin(admin.remove(auth.actor,input.kind,input.id,input.expectedVersion));}
-    if(path==='/api/ops/commands')return send(200,operations.execute(auth.actor.id,await readBody()));
+    if(path==='/api/ops/commands'){
+     const command=await readBody();
+     return send(200,cybergents?await cybergents.execute(operations,auth.actor.id,command):operations.execute(auth.actor.id,command));
+    }
     return send(404,{error:'Not found.'});
    }
    if(req.method!=='GET'&&req.method!=='HEAD')return send(405,{error:'Method not allowed.'});

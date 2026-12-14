@@ -1,3 +1,4 @@
+import {cybergentsSQL,upgradeCybergentsBindings} from './operations-cybergents.mjs';
 import {invitationSQL} from './operations-invitations.mjs';
 import {aiPolicyIntegritySQL} from '../domain/operations-ai-policy.mjs';
 import{identitySQL}from'./operations-identity.mjs';
@@ -48,6 +49,8 @@ export class OperationsStore{
   this.db.exec(invitationSQL);
   this.db.exec(integrationIntegritySQL);
   this.db.exec(providerIntegritySQL);
+  this.db.exec(cybergentsSQL);
+  upgradeCybergentsBindings(this.db);
  }
  transaction(fn){
   if(!this.onTransactionTiming){this.db.exec('BEGIN IMMEDIATE');try{const result=fn();this.db.exec('COMMIT');return result}catch(e){try{this.db.exec('ROLLBACK')}catch{}throw e}}
