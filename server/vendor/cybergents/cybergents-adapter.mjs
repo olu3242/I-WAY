@@ -9,6 +9,8 @@ function snapshot(value) {
     freeze(copy);
     return copy;
 }
+export const executionId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+export const executionEpoch = (value) => typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
 export class CybergentsAdapter {
     baseUrl;
     decisionsKey;
@@ -34,7 +36,7 @@ export class CybergentsAdapter {
         try {
             const response = await this.transport(new URL(path, this.baseUrl), {
                 method: "POST", redirect: "error", headers: { authorization: `Bearer ${key}`,
-                    "cg-adapter": "cybergents-adapter/2", "cg-contract": "2", "content-type": "application/json",
+                    "cg-adapter": "cybergents-adapter/3", "cg-contract": "3", "content-type": "application/json",
                     ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}) },
                 body: JSON.stringify(body), signal: AbortSignal.timeout(8_000),
             });
@@ -69,15 +71,25 @@ export class CybergentsAdapter {
         if (!decision || decision.outcome === "blocked" || decision.enforcement !== "enforced")
             return denied;
         const claim = await this.post(`/api/v1/requests/${encodeURIComponent(decision.ref)}/resume`, this.decisionsKey, proposal);
-        // Initial decisions and idempotent replays confer no execution authority. Postgres consumes each claim once.
+        // A dispatch claim reserves this attempt; final online admission is required before a local mutation.
         if (claim?.status !== "dispatch_granted" || claim.proceed !== true
-            || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(claim.attemptId ?? "")
+            || !executionId(claim.attemptId) || !executionEpoch(claim.epoch)
             || !Number.isFinite(Date.parse(claim.validUntil)) || Date.parse(claim.validUntil) <= Date.now()
             || Date.parse(claim.validUntil) > Date.now() + 31_000)
             return denied;
+        const admission = await this.post(`/api/v1/requests/${encodeURIComponent(decision.ref)}/admit`, this.decisionsKey, { proposal, attemptId: claim.attemptId, epoch: claim.epoch });
+        if (admission?.status !== "admission_granted" || admission.proceed !== true
+            || admission.attemptId !== claim.attemptId || admission.epoch !== claim.epoch || !executionId(admission.admissionId)
+            || !Number.isFinite(Date.parse(admission.validUntil)) || Date.parse(admission.validUntil) <= Date.now()
+            || Date.parse(admission.validUntil) > Date.parse(claim.validUntil)) {
+            // Admission might have committed while its response was lost. Never request a second permit or repeat an effect.
+            const reported = await this.reportOutcome(decision, false, null, claim.attemptId);
+            return { ...denied, reported };
+        }
         let receipt = null;
         try {
-            receipt = (await execute(claim.attemptId, proposal, claim.validUntil, { ref: decision.ref, bindingHash: decision.bindingHash })) ?? null;
+            // No asynchronous work may intervene between validating final admission and invoking the local atomic boundary.
+            receipt = (await execute(claim.attemptId, proposal, admission.validUntil, { ref: decision.ref, bindingHash: decision.bindingHash, epoch: admission.epoch, admissionId: admission.admissionId })) ?? null;
             const receiptId = receipt && typeof receipt === "object" ? receipt.receipt_id : null;
             if (typeof receiptId !== "string" || !receiptId.trim())
                 receipt = null;

@@ -10,8 +10,11 @@ import {securityHeaders} from './security-headers.mjs';
 import {authenticate,session,logout} from './operations-auth.mjs';
 import {readDocument} from '../domain/operations-documents.mjs';
 import {OpsError,fields} from '../domain/operations-errors.mjs';
+import {fencingControlKeys,handleCybergentsFence} from './operations-cybergents-fencing.mjs';
+import {lookupCybergentsReceipt} from './operations-cybergents.mjs';
 const assets=new Map([['/login','login.html'],['/app','index.html'],['/portal','index.html'],['/assets/ops.css','ops.css'],['/assets/ops.js','ops.js'],['/assets/extended.js','extended.js'],['/assets/intelligence.js','intelligence.js'],['/assets/login.js','login.js'],['/admin','admin.html'],['/assets/admin.js','admin.js'],['/assets/i-way-logo.svg','i-way-logo.svg']]);
-export function makeOperationsApp({store,operations,logSink=()=>{},identityVerifier,invitationTransport,cybergents}){
+export function makeOperationsApp({store,operations,logSink=()=>{},identityVerifier,invitationTransport,cybergents,fencingControl}){
+ const fencingKeys=fencingControlKeys(fencingControl);
  const loginAttempts=new Map(),enrollmentAttempts=new Map();
  const invitations=createInvitationService(store,{verifier:identityVerifier,transport:invitationTransport});
  const admin=createOperationsAdmin(store);
@@ -30,6 +33,7 @@ export function makeOperationsApp({store,operations,logSink=()=>{},identityVerif
    try{return JSON.parse(body)}catch{throw new OpsError(400,'JSON','Invalid JSON.')}
   };
   try{
+   if(path==='/api/ops/security/fence')return await handleCybergentsFence(req,res,store,fencingKeys);
    auth=session(store,token);
    if(req.method==='POST'){
     if(req.headers.origin!==origin)return send(403,{error:'Same-origin request required.'});
@@ -71,6 +75,11 @@ export function makeOperationsApp({store,operations,logSink=()=>{},identityVerif
     if(path==='/api/ops/admin/delete'){const input=await readBody();fields(input,['kind','id','expectedVersion']);return sendAdmin(admin.remove(auth.actor,input.kind,input.id,input.expectedVersion));}
     if(path==='/api/ops/commands'){
      const command=await readBody();
+     if(command?.action==='load:assign'&&store.db.prepare('SELECT 1 FROM cybergents_tenants WHERE tenant_id=?').get(auth.actor.tenantId)
+       &&!(typeof command.idempotencyKey==='string'&&lookupCybergentsReceipt(store,auth.actor.tenantId,auth.actor.id,command.idempotencyKey))){
+      const binding=store.db.prepare('SELECT connection_id FROM cybergents_bindings WHERE tenant_id=? AND actor_id=?').get(auth.actor.tenantId,auth.actor.id);
+      if(!binding||!fencingKeys?.has(binding.connection_id))throw new OpsError(503,'CYBERGENTS_FENCE_UNAVAILABLE','Mandatory downstream fencing control is unavailable.');
+     }
      return send(200,cybergents?await cybergents.execute(operations,auth.actor.id,command):operations.execute(auth.actor.id,command));
     }
     return send(404,{error:'Not found.'});

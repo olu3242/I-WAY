@@ -99,6 +99,7 @@ export async function restoreOperations({backupDirectory,targetDirectory,expecte
     const securityTables=new Set(db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all().map(row=>row.name));
     if(securityTables.has('cybergents_tenants'))enforcementTenantsSuspended=db.prepare("UPDATE cybergents_tenants SET mode='suspended' WHERE mode='enforced'").run().changes;
     if(securityTables.has('cybergents_grants'))executionGrantsFenced=db.prepare('UPDATE cybergents_grants SET used=1 WHERE used=0').run().changes;
+    if(securityTables.has('cybergents_bindings')&&db.prepare('PRAGMA table_info(cybergents_bindings)').all().some(column=>column.name==='fenced'))db.prepare('UPDATE cybergents_bindings SET fenced=1').run();
     const restoredAt=new Date().toISOString();
     for(const tenant of db.prepare('SELECT id FROM tenants').all())db.prepare('INSERT INTO audit(id,tenant_id,actor_id,action,resource_id,at,outcome,detail) VALUES(?,?,?,?,?,?,?,?)')
      .run(randomUUID(),tenant.id,'local-recovery-service','recovery:restore',manifest.backupId,restoredAt,'success',JSON.stringify({manifestSha256:expectedManifestSha256,snapshotAuditSequence:manifest.inspection.auditSequence,priorSessionsRevoked:true,protectedAssignmentsSuspended:true,oldExecutionGrantsFenced:true,localOnly:true}));

@@ -25,7 +25,7 @@ export async function enforceIWayLoadAssignment(adapter, proposal, idempotencyKe
     const expected = iwayLoadAssignmentProposal(proposal.connectionId, proposal.agent.id ?? "", proposal.credential?.fingerprint ?? "", assignment);
     if (canonical(proposal) !== canonical(expected))
         throw new Error("Assignment does not match the approved proposal");
-    return adapter.enforce(proposal, idempotencyKey, async (attemptId, _proposal, validUntil) => {
+    return adapter.enforce(proposal, idempotencyKey, async (attemptId, _proposal, validUntil, authorization) => {
         return executeCommand(attemptId, validUntil, {
             action: "load:assign",
             resourceId: assignment.loadId,
@@ -35,6 +35,6 @@ export async function enforceIWayLoadAssignment(adapter, proposal, idempotencyKe
                 vehicleId: assignment.vehicleId,
                 reason: assignment.reason,
             },
-        });
+        }, authorization);
     });
 }

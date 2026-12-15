@@ -16,7 +16,7 @@ const digest=value=>createHash('sha256').update(JSON.stringify(canonical(value))
 const install=f=>installCybergents(f.store,{tenantId:f.manager.tenantId,actorId:f.dispatcher.id,connectionId:'controlled-local-connection',agentId:'controlled-local-agent',fingerprint:'controlled-local-credential'});
 const validated=f=>f.command(f.dispatcher,'load:validate',f.createLoad());
 const assignment=(f,load)=>({action:'load:assign',resourceId:load.id,expectedVersion:load.version,idempotencyKey:randomUUID(),payload:{driverId:f.driver.id,vehicleId:f.vehicle.id,reason:'Synthetic alternative-route conformance'}});
-const grant=(f,command)=>{const attempt=randomUUID();f.store.db.prepare('INSERT INTO cybergents_grants VALUES(?,?,?,?,?,0)').run(attempt,f.manager.tenantId,f.dispatcher.id,digest(command),Date.now()+30000);return attempt;};
+const grant=(f,command)=>{const attempt=randomUUID();f.store.db.prepare('INSERT INTO cybergents_grants VALUES(?,?,?,?,?,0)').run(attempt,f.manager.tenantId,f.dispatcher.id,digest(command),Date.now()+30000);f.store.db.prepare('INSERT INTO cybergents_admissions VALUES(?,?,?)').run(attempt,'1',randomUUID());return attempt;};
 const unchanged=(f,load)=>{
  assert.deepEqual(f.store.get('load',load.id,f.manager.tenantId),load);
  assert.equal(f.store.list('assignment',f.manager.tenantId).filter(a=>a.loadId===load.id&&a.status==='active').length,0);
@@ -47,7 +47,7 @@ test('HTTP restart without connector credentials refuses installed protected ass
  const f=await fixture(t);const load=validated(f);install(f);
  const app=await http(t,f),headers=await app.login(f.dispatcher);
  const response=await app.post('/api/ops/commands',headers,assignment(f,load));
- assert.equal(response.status,403);assert.equal((await response.json()).code,'CYBERGENTS_REQUIRED');unchanged(f,load);
+ assert.equal(response.status,503);assert.equal((await response.json()).code,'CYBERGENTS_FENCE_UNAVAILABLE');unchanged(f,load);
 });
 
 test('generic HTTP administration cannot patch a protected load or create a parallel assignment path',async t=>{
@@ -57,7 +57,7 @@ test('generic HTTP administration cannot patch a protected load or create a para
  assert.equal(denied.status,403);unchanged(f,load);
  const metadata=await app.post('/api/ops/admin/items',headers,{kind:'object',id:'load-metadata-only',expectedVersion:0,data:{name:'load',label:'Synthetic load metadata',pluralLabel:'Synthetic load metadata',active:true}});
  assert.equal(metadata.status,200);unchanged(f,load);
- const attempt=await app.post('/api/ops/commands',await app.login(f.dispatcher),assignment(f,load));assert.equal(attempt.status,403);unchanged(f,load);
+ const attempt=await app.post('/api/ops/commands',await app.login(f.dispatcher),assignment(f,load));assert.equal(attempt.status,503);unchanged(f,load);
 });
 
 test('independently approved capacity extension still encounters the protected assignment gate',async t=>{
