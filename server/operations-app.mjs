@@ -12,9 +12,11 @@ import {readDocument} from '../domain/operations-documents.mjs';
 import {OpsError,fields} from '../domain/operations-errors.mjs';
 import {fencingControlKeys,handleCybergentsFence} from './operations-cybergents-fencing.mjs';
 import {lookupCybergentsReceipt} from './operations-cybergents.mjs';
+import {recoveryHandler} from './operations-cybergents-recovery.mjs';
 const assets=new Map([['/login','login.html'],['/app','index.html'],['/portal','index.html'],['/assets/ops.css','ops.css'],['/assets/ops.js','ops.js'],['/assets/extended.js','extended.js'],['/assets/intelligence.js','intelligence.js'],['/assets/login.js','login.js'],['/admin','admin.html'],['/assets/admin.js','admin.js'],['/assets/i-way-logo.svg','i-way-logo.svg']]);
-export function makeOperationsApp({store,operations,logSink=()=>{},identityVerifier,invitationTransport,cybergents,fencingControl}){
+export function makeOperationsApp({store,operations,logSink=()=>{},identityVerifier,invitationTransport,cybergents,fencingControl,recoveryControl}){
  const fencingKeys=fencingControlKeys(fencingControl);
+ const recover=recoveryHandler(recoveryControl,fencingKeys);
  const loginAttempts=new Map(),enrollmentAttempts=new Map();
  const invitations=createInvitationService(store,{verifier:identityVerifier,transport:invitationTransport});
  const admin=createOperationsAdmin(store);
@@ -34,6 +36,7 @@ export function makeOperationsApp({store,operations,logSink=()=>{},identityVerif
   };
   try{
    if(path==='/api/ops/security/fence')return await handleCybergentsFence(req,res,store,fencingKeys);
+   if(path==='/api/ops/security/recovery')return await recover(req,res,store);
    auth=session(store,token);
    if(req.method==='POST'){
     if(req.headers.origin!==origin)return send(403,{error:'Same-origin request required.'});

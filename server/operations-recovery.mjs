@@ -91,6 +91,9 @@ export async function restoreOperations({backupDirectory,targetDirectory,expecte
   await copyFile(source,destination,constants.COPYFILE_EXCL);await chmod(destination,0o600);
   guard(await fileHash(destination)===manifest.databaseSha256,'RESTORE_HASH','The restored copy failed checksum verification.');
   const db=new DatabaseSync(destination,{defensive:true,timeout:5000});
+  // The restored trigger may call this guard while setting a hold. This raw
+  // restore connection can never authorize a release.
+  db.function('cybergents_reviewed_release',()=>0);
   let sessionsRevoked=0,enforcementTenantsSuspended=0,executionGrantsFenced=0;
   try{
    inspect(db);db.exec('BEGIN IMMEDIATE');

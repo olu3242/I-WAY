@@ -1,9 +1,10 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {OpsError,fields} from '../domain/operations-errors.mjs';
 import {CybergentsAdapter} from './vendor/cybergents/cybergents-adapter.mjs';
 import {iwayLoadAssignmentProposal} from './vendor/cybergents/iway-load-assignment.mjs';
 import {AuthenticatedTelemetryConnector} from './vendor/cybergents/installation.mjs';
 import {validFencingEpoch} from './operations-cybergents-fencing.mjs';
+import {installRecoveryGuard} from './operations-cybergents-recovery.mjs';
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>[k,canonical(v[k])])):v;
 const digest=v=>createHash('sha256').update(JSON.stringify(canonical(v))).digest('hex');
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -25,11 +26,16 @@ export const cybergentsSQL=`
 `;
 // Installation is a trusted server operation; neither client commands nor agent input can install a binding.
 export function upgradeCybergentsBindings(db){
+ installRecoveryGuard(db);
  const names=new Set(db.prepare('PRAGMA table_info(cybergents_bindings)').all().map(c=>c.name));
  for(const [name,type]of [['assignment_id','TEXT'],['assignment_revision','INTEGER'],['assignment_run_id','TEXT'],['deployment_id','TEXT'],['enforcement_epoch',"TEXT NOT NULL DEFAULT '1'"],['fenced','INTEGER NOT NULL DEFAULT 0']])if(!names.has(name))db.exec('ALTER TABLE cybergents_bindings ADD COLUMN '+name+' '+type);
- db.exec(`CREATE TRIGGER IF NOT EXISTS cybergents_epoch_monotonic BEFORE UPDATE OF enforcement_epoch,fenced ON cybergents_bindings WHEN
+ if(!names.has('recovery_generation'))db.exec('ALTER TABLE cybergents_bindings ADD COLUMN recovery_generation TEXT');
+ // A fresh nonrollback receiver generation invalidates every pre-reopen release,
+ // even when a restored archive happens to contain the same historical epoch.
+ db.prepare('UPDATE cybergents_bindings SET recovery_generation=?').run(randomUUID());
+ db.exec(`DROP TRIGGER IF EXISTS cybergents_epoch_monotonic; CREATE TRIGGER cybergents_epoch_monotonic BEFORE UPDATE OF enforcement_epoch,fenced ON cybergents_bindings WHEN
   typeof(NEW.enforcement_epoch)<>'text' OR length(NEW.enforcement_epoch)>19 OR NEW.enforcement_epoch GLOB '*[^0-9]*' OR substr(NEW.enforcement_epoch,1,1)='0' OR NEW.enforcement_epoch='' OR (length(NEW.enforcement_epoch)=19 AND NEW.enforcement_epoch>'9223372036854775807') OR
-  length(NEW.enforcement_epoch)<length(OLD.enforcement_epoch) OR (length(NEW.enforcement_epoch)=length(OLD.enforcement_epoch) AND NEW.enforcement_epoch<OLD.enforcement_epoch) OR NEW.fenced NOT IN(0,1) OR (OLD.fenced=1 AND NEW.fenced<>1)
+  length(NEW.enforcement_epoch)<length(OLD.enforcement_epoch) OR (length(NEW.enforcement_epoch)=length(OLD.enforcement_epoch) AND NEW.enforcement_epoch<OLD.enforcement_epoch) OR NEW.fenced NOT IN(0,1) OR (OLD.fenced=1 AND NEW.fenced<>1 AND (cybergents_reviewed_release()<>1 OR NEW.enforcement_epoch=OLD.enforcement_epoch))
   BEGIN SELECT RAISE(ABORT,'Fencing authority cannot be lowered or cleared'); END;`);
  // A pre-contract-3 local claim lacks a one-use final-admission proof. Preserve its history, never revive it.
  db.prepare('UPDATE cybergents_grants SET used=1 WHERE used=0 AND NOT EXISTS(SELECT 1 FROM cybergents_admissions a WHERE a.attempt_id=cybergents_grants.attempt_id)').run();
@@ -41,7 +47,7 @@ export function installCybergents(store,{tenantId,actorId,connectionId,agentId,f
   if(store.db.prepare('SELECT mode FROM cybergents_tenants WHERE tenant_id=?').get(tenantId)?.mode==='suspended')throw new OpsError(503,'CYBERGENTS_SUSPENDED','Protected assignment is suspended; reviewed recovery is required before installation.');
   if(store.db.prepare('SELECT fenced FROM cybergents_bindings WHERE tenant_id=? AND actor_id=?').get(tenantId,actorId)?.fenced===1)throw new OpsError(503,'CYBERGENTS_FENCED','Binding is fenced; reviewed coordinated recovery is required.');
   store.db.prepare("INSERT INTO cybergents_tenants VALUES(?,'enforced') ON CONFLICT(tenant_id) DO UPDATE SET mode='enforced'").run(tenantId);
-  store.db.prepare('INSERT INTO cybergents_bindings(tenant_id,actor_id,connection_id,agent_id,fingerprint,assignment_id,assignment_revision,assignment_run_id,deployment_id) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(tenant_id,actor_id) DO UPDATE SET connection_id=excluded.connection_id,agent_id=excluded.agent_id,fingerprint=excluded.fingerprint,assignment_id=excluded.assignment_id,assignment_revision=excluded.assignment_revision,assignment_run_id=excluded.assignment_run_id,deployment_id=excluded.deployment_id').run(tenantId,actorId,connectionId,agentId,fingerprint,governance?.assignmentId??null,governance?.assignmentRevision??null,governance?.assignmentRunId??null,governance?.deploymentId??null);
+  store.db.prepare('INSERT INTO cybergents_bindings(tenant_id,actor_id,connection_id,agent_id,fingerprint,assignment_id,assignment_revision,assignment_run_id,deployment_id,recovery_generation) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(tenant_id,actor_id) DO UPDATE SET connection_id=excluded.connection_id,agent_id=excluded.agent_id,fingerprint=excluded.fingerprint,assignment_id=excluded.assignment_id,assignment_revision=excluded.assignment_revision,assignment_run_id=excluded.assignment_run_id,deployment_id=excluded.deployment_id,recovery_generation=excluded.recovery_generation').run(tenantId,actorId,connectionId,agentId,fingerprint,governance?.assignmentId??null,governance?.assignmentRevision??null,governance?.assignmentRunId??null,governance?.deploymentId??null,randomUUID());
  });
 }
 export function requireCybergentsGrant(store,actor,command){
