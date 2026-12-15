@@ -91,19 +91,22 @@ export async function restoreOperations({backupDirectory,targetDirectory,expecte
   await copyFile(source,destination,constants.COPYFILE_EXCL);await chmod(destination,0o600);
   guard(await fileHash(destination)===manifest.databaseSha256,'RESTORE_HASH','The restored copy failed checksum verification.');
   const db=new DatabaseSync(destination,{defensive:true,timeout:5000});
-  let sessionsRevoked=0;
+  let sessionsRevoked=0,enforcementTenantsSuspended=0,executionGrantsFenced=0;
   try{
    inspect(db);db.exec('BEGIN IMMEDIATE');
    try{
     sessionsRevoked=db.prepare('DELETE FROM sessions').run().changes;
+    const securityTables=new Set(db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all().map(row=>row.name));
+    if(securityTables.has('cybergents_tenants'))enforcementTenantsSuspended=db.prepare("UPDATE cybergents_tenants SET mode='suspended' WHERE mode='enforced'").run().changes;
+    if(securityTables.has('cybergents_grants'))executionGrantsFenced=db.prepare('UPDATE cybergents_grants SET used=1 WHERE used=0').run().changes;
     const restoredAt=new Date().toISOString();
     for(const tenant of db.prepare('SELECT id FROM tenants').all())db.prepare('INSERT INTO audit(id,tenant_id,actor_id,action,resource_id,at,outcome,detail) VALUES(?,?,?,?,?,?,?,?)')
-     .run(randomUUID(),tenant.id,'local-recovery-service','recovery:restore',manifest.backupId,restoredAt,'success',JSON.stringify({manifestSha256:expectedManifestSha256,snapshotAuditSequence:manifest.inspection.auditSequence,priorSessionsRevoked:true,localOnly:true}));
+     .run(randomUUID(),tenant.id,'local-recovery-service','recovery:restore',manifest.backupId,restoredAt,'success',JSON.stringify({manifestSha256:expectedManifestSha256,snapshotAuditSequence:manifest.inspection.auditSequence,priorSessionsRevoked:true,protectedAssignmentsSuspended:true,oldExecutionGrantsFenced:true,localOnly:true}));
     db.exec('COMMIT');
    }catch{db.exec('ROLLBACK');throw new Error('Restore initialization failed')}
    inspect(db);
   }finally{db.close()}
   const restoredAt=new Date().toISOString();
-  return {status:'PASS',restoreDurationMs:performance.now()-started,restoredAt,sourceManifestSha256:expectedManifestSha256,snapshotCompletedAt:manifest.snapshotCompletedAt,lastRecoverableAuditAt:manifest.inspection.lastAuditAt,recoveredAuditSequence:manifest.inspection.auditSequence,snapshotAgeMs:Date.parse(restoredAt)-Date.parse(manifest.snapshotCompletedAt),sessionsRevoked,integrity:'ok',hostedCertified:false};
+  return {status:'PASS',restoreDurationMs:performance.now()-started,restoredAt,sourceManifestSha256:expectedManifestSha256,snapshotCompletedAt:manifest.snapshotCompletedAt,lastRecoverableAuditAt:manifest.inspection.lastAuditAt,recoveredAuditSequence:manifest.inspection.auditSequence,snapshotAgeMs:Date.parse(restoredAt)-Date.parse(manifest.snapshotCompletedAt),sessionsRevoked,enforcementTenantsSuspended,executionGrantsFenced,integrity:'ok',hostedCertified:false};
  }catch(error){if(error instanceof RecoveryError)throw error;fail('RESTORE_FAILED','Restore did not complete; the new destination is incomplete and must not be started.');}
 }

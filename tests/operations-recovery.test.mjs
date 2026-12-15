@@ -4,10 +4,15 @@ import {join} from 'node:path';
 import {readFile,writeFile,mkdir,lstat} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
+import {createHash,randomUUID} from 'node:crypto';
 import {fixture,password} from './helpers/operations-fixture.mjs';
 import {authenticate} from '../server/operations-auth.mjs';
 import {backupOperations,restoreOperations} from '../server/operations-recovery.mjs';
 import {rehearseRecovery} from '../scripts/operations-recovery-rehearsal.mjs';
+import {installCybergents} from '../server/operations-cybergents.mjs';
+import {OperationsStore} from '../server/operations-store.mjs';
+import {Operations} from '../domain/operations.mjs';
+import {startLocalOperations} from '../scripts/operations-start.mjs';
 
 test('measured local recovery preserves audit history, revokes sessions and resumes persisted checkpoints',async()=>{
  const report=await rehearseRecovery();
@@ -67,4 +72,28 @@ test('unsupported database backups fail closed and command-line tools emit only 
  const restored=new DatabaseSync(join(f.root,'cli-restored','operations.sqlite'),{readOnly:true});
  try{assert.equal(restored.prepare('SELECT count(*) AS n FROM sessions').get().n,0);assert.equal(restored.prepare('SELECT count(*) AS n FROM session_security').get().n,0);assert.deepEqual(restored.prepare('PRAGMA foreign_key_check').all(),[])}finally{restored.close()}
  assert.equal(f.store.db.prepare('SELECT count(*) AS n FROM session_security').get().n,1);
+});
+
+test('restoration suspends installed enforcement and burns old undispatched grants',async t=>{
+ const f=await fixture(t),load=f.command(f.dispatcher,'load:validate',f.createLoad());
+ installCybergents(f.store,{tenantId:f.manager.tenantId,actorId:f.dispatcher.id,connectionId:'synthetic-recovery',agentId:'synthetic-recovery',fingerprint:'synthetic-recovery'});
+ const command={action:'load:assign',resourceId:load.id,expectedVersion:load.version,idempotencyKey:randomUUID(),payload:{driverId:f.driver.id,vehicleId:f.vehicle.id,reason:'Synthetic recovery fence'}};
+ const canonical=value=>value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
+ const attempt=randomUUID();f.store.db.prepare('INSERT INTO cybergents_grants VALUES(?,?,?,?,?,0)').run(attempt,f.manager.tenantId,f.dispatcher.id,createHash('sha256').update(JSON.stringify(canonical(command))).digest('hex'),Date.now()+30000);
+ const backupDirectory=join(f.root,'security-backup'),targetDirectory=join(f.root,'security-restored');
+ const backup=await backupOperations({sourcePath:f.path,backupDirectory});
+ const report=await restoreOperations({backupDirectory,targetDirectory,expectedManifestSha256:backup.manifestSha256});
+ const restored=new OperationsStore(join(targetDirectory,'operations.sqlite'));
+ try{
+  assert.equal(restored.db.prepare('SELECT mode FROM cybergents_tenants WHERE tenant_id=?').get(f.manager.tenantId).mode,'suspended');
+  assert.equal(restored.db.prepare('SELECT used FROM cybergents_grants WHERE attempt_id=?').get(attempt).used,1);
+  assert.throws(()=>new Operations(restored).execute(f.dispatcher.id,command),error=>error.code==='CYBERGENTS_SUSPENDED');
+  assert.throws(()=>installCybergents(restored,{tenantId:f.manager.tenantId,actorId:f.dispatcher.id,connectionId:'synthetic-recovery',agentId:'synthetic-recovery',fingerprint:'synthetic-recovery'}),error=>error.code==='CYBERGENTS_SUSPENDED');
+  await assert.rejects(()=>startLocalOperations({databasePath:join(targetDirectory,'operations.sqlite'),port:0,cybergentsConfiguration:{baseUrl:'http://127.0.0.1:1',decisionsKey:'synthetic-key',outcomesKey:'synthetic-key',binding:{tenantId:f.manager.tenantId,actorId:f.dispatcher.id,connectionId:'synthetic-recovery',agentId:'synthetic-recovery',fingerprint:'synthetic-recovery'}}}),error=>error.code==='CYBERGENTS_SUSPENDED');
+  assert.equal(restored.db.prepare('SELECT mode FROM cybergents_tenants WHERE tenant_id=?').get(f.manager.tenantId).mode,'suspended');
+  assert.deepEqual(restored.get('load',load.id,f.manager.tenantId),load);assert.equal(restored.list('assignment',f.manager.tenantId).length,0);
+  assert.equal(report.enforcementTenantsSuspended,1);assert.equal(report.executionGrantsFenced,1);
+ }finally{restored.close()}
+ assert.equal(f.store.db.prepare('SELECT mode FROM cybergents_tenants WHERE tenant_id=?').get(f.manager.tenantId).mode,'enforced');
+ assert.equal(f.store.db.prepare('SELECT used FROM cybergents_grants WHERE attempt_id=?').get(attempt).used,0);
 });

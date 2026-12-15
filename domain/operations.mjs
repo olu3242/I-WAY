@@ -20,11 +20,24 @@ function localDateFormatter(timeZone){
  return formatter;
 }
 export class Operations{
+ #execution=null;
+ #assignment=null;
  constructor(store,{now=()=>new Date(),extensions={},views=[]}={}){this.store=store;this.now=now;this.extensions={...createAIPolicyExtensions(),...extensions};this.views=[...views,aiPolicyState];}
  actor(id){const a=this.store.principal(id);if(!a?.active)reject(401,'SESSION','Sign in required.');return a;}
  guard(actor,action,resource){if(!authorizeConfigured({store:this.store,actor,action,resource}))reject(403,'FORBIDDEN','This action is not permitted.');}
  read(kind,id,actor,action){const r=this.store.get(kind,id,actor.tenantId);if(action)this.guard(actor,action,r);return r;}
+ #protectAssignment(actor,kind,next,before={}){
+  if(!['load','shipment','assignment'].includes(kind))return;
+  const identityChanged=['driverId','vehicleId','fleetId'].some(key=>next[key]!=null&&next[key]!==before[key]);
+  const protectedWrite=identityChanged||(kind==='load'&&next.status==='assigned'&&before.status!=='assigned')||(kind==='assignment'&&next.status==='active'&&before.status!=='active');
+  if(!protectedWrite||!this.store.db.prepare('SELECT 1 FROM cybergents_tenants WHERE tenant_id=?').get(actor.tenantId))return;
+  const assignment=this.#assignment,loadId=kind==='load'?next.id:next.loadId;
+  requireValue(assignment&&this.#execution?.actorId===actor.id&&assignment.tenantId===actor.tenantId&&assignment.loadId===loadId
+   &&next.driverId===assignment.driverId&&(kind==='shipment'||next.vehicleId===assignment.vehicleId),
+   'CYBERGENTS_REQUIRED','Protected assignment requires the atomic authorized command boundary.',403);
+ }
  change(actor,resource,patch,action,reason=''){
+  this.#protectAssignment(actor,resource.kind,{...resource,...patch},resource);
   if(['load','shipment'].includes(resource.kind))patch={...patch,lifecycleState:lifecycleState({...resource,...patch})};
   const validation=validateConfiguredRecord(this.store,actor.tenantId,resource.kind,{...resource,...patch});
   requireValue(validation.valid,'VALIDATION_RULE','Configured validation rule rejected this update.',422);
@@ -32,6 +45,7 @@ export class Operations{
   this.store.audit(actor,action,resource.id,'success',{before:resource,after:next,reason},this.now().toISOString());return next;
  }
  create(actor,kind,values,action){
+  this.#protectAssignment(actor,kind,values);
   if(['load','shipment'].includes(kind))values={...values,lifecycleState:lifecycleState(values)};
   const validation=validateConfiguredRecord(this.store,actor.tenantId,kind,values);
   requireValue(validation.valid,'VALIDATION_RULE','Configured validation rule rejected this record.',422);
@@ -99,7 +113,10 @@ export class Operations{
    const fresh=this.actor(userId);
    const previous=this.store.db.prepare('SELECT digest,result FROM commands WHERE tenant_id=? AND actor_id=? AND key=?').get(fresh.tenantId,fresh.id,key);
    if(previous){requireValue(previous.digest===hash,'IDEMPOTENCY','This request key was used for different input.',409);return projectResult(this,fresh,JSON.parse(previous.result));}
-   const result=projectResult(this,fresh,this.perform(fresh,command));
+   let result;
+   this.#execution={actorId:fresh.id,command};
+   try{result=projectResult(this,fresh,this.perform(fresh,command));}
+   finally{this.#execution=null;this.#assignment=null;}
    this.store.db.prepare('INSERT INTO commands VALUES(?,?,?,?,?)').run(fresh.tenantId,fresh.id,key,hash,JSON.stringify(result));
    return result;
   });}catch(e){
@@ -109,7 +126,10 @@ export class Operations{
   }
  }
  perform(actor,c){
+  if(c.action==='load:assign'&&this.store.db.prepare('SELECT 1 FROM cybergents_tenants WHERE tenant_id=?').get(actor.tenantId))
+   requireValue(this.#execution?.actorId===actor.id&&this.#execution.command===c,'CYBERGENTS_REQUIRED','Protected assignment requires the atomic authorized command boundary.',403);
   const securityAttempt=requireCybergentsGrant(this.store,actor,c);
+  if(securityAttempt)this.#assignment={tenantId:actor.tenantId,loadId:c.resourceId,driverId:c.payload?.driverId,vehicleId:c.payload?.vehicleId};
   const p=c.payload??{},scope={tenantId:actor.tenantId,fleetId:actor.fleetId};
   if(c.action==='customer:create'){
    fields(p,['name']);this.guard(actor,'customer:manage',scope);return this.create(actor,'customer',{name:text(p.name),active:true},c.action);

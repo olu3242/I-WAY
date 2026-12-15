@@ -24,6 +24,7 @@ export function installCybergents(store,{tenantId,actorId,connectionId,agentId,f
  const actor=store.principal(actorId);
  if(!actor?.active||actor.tenantId!==tenantId||!connectionId||!agentId||!fingerprint)throw new OpsError(422,'CYBERGENTS_CONFIG','Invalid tenant-bound connector identity.');
  store.transaction(()=>{
+  if(store.db.prepare('SELECT mode FROM cybergents_tenants WHERE tenant_id=?').get(tenantId)?.mode==='suspended')throw new OpsError(503,'CYBERGENTS_SUSPENDED','Protected assignment is suspended; reviewed recovery is required before installation.');
   store.db.prepare("INSERT INTO cybergents_tenants VALUES(?,'enforced') ON CONFLICT(tenant_id) DO UPDATE SET mode='enforced'").run(tenantId);
   store.db.prepare('INSERT INTO cybergents_bindings(tenant_id,actor_id,connection_id,agent_id,fingerprint,assignment_id,assignment_revision,assignment_run_id,deployment_id) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(tenant_id,actor_id) DO UPDATE SET connection_id=excluded.connection_id,agent_id=excluded.agent_id,fingerprint=excluded.fingerprint,assignment_id=excluded.assignment_id,assignment_revision=excluded.assignment_revision,assignment_run_id=excluded.assignment_run_id,deployment_id=excluded.deployment_id').run(tenantId,actorId,connectionId,agentId,fingerprint,governance?.assignmentId??null,governance?.assignmentRevision??null,governance?.assignmentRunId??null,governance?.deploymentId??null);
  });
