@@ -1,0 +1,12 @@
+{
+  "type": "generated-cybergents-sdk",
+  "version": 1,
+  "sources": {
+    "lib/integrations/cybergents-adapter.ts": "da0e77a2daa37fb923d4b586af8ccefe1f81dcb26e75e850416a6744adadf9a8",
+    "lib/integrations/iway-load-assignment.ts": "7edc44db77afe524d9a97948af00b8a74cb9d6118a1a9cdb2b6b0d069180045b",
+    "lib/integrations/installation.ts": "08cd1ded400773f2eccae31b2c6c331947fdfab13bd5a16a579bd3c08318bf3c",
+    "lib/engine/binding.ts": "5cb185a2ce0c74e57b66abb9656490f0aa437768c47bc5d8afbbf945979d444e",
+    "lib/integrations/fencing-protocol.ts": "e2f3883dfe8fa6e75bcf9603b4b5c0cea5744a5e044e0eb75a5d964bff102443",
+    "lib/integrations/operations-protocol.ts": "200c60ae492603e165a6b39fb1c5a843ea1bb4704e004d8509f1a89f3a5a5a6b"
+  }
+}

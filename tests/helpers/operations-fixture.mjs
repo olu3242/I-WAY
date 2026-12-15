@@ -14,7 +14,7 @@ export async function fixture(t,options={}){
  const store=new OperationsStore(path),ops=new Operations(store,{extensions:createAutomation(),...options});
  t.after(async()=>{try{store.close()}catch{}await rm(root,{recursive:true,force:true})});
  const manager=bootstrap(store,{tenantName:'Illustrative Carrier A',timezone:'America/Chicago',username:'carrier@illustrative.invalid',name:'Illustrative Carrier',password});
- const dispatcher=addUser(store,{tenantId:manager.tenantId,username:'dispatcher@illustrative.invalid',name:'Illustrative Dispatcher',role:'dispatcher',password});
+ const dispatcher=addUser(store,{tenantId:manager.tenantId,username:'dispatcher@illustrative.invalid',name:'Illustrative Dispatcher',role:'dispatcher',password,...(options.dispatcherPermissions?{permissions:options.dispatcherPermissions}:{})});
  const driver=addUser(store,{tenantId:manager.tenantId,username:'driver@illustrative.invalid',name:'Illustrative Driver',role:'driver',password});
  const otherDispatcher=addUser(store,{tenantId:manager.tenantId,username:'dispatcher2@illustrative.invalid',name:'Other Dispatcher',role:'dispatcher',password});
  const command=(actor,action,resource,payload={},key=randomUUID())=>ops.execute(actor.id,{action,resourceId:resource?.id,expectedVersion:resource?.version,payload,idempotencyKey:key});
